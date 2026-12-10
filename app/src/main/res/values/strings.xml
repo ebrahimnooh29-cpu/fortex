@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">حارس فورتكس</string>
+    <string name="nav_dashboard">الإحصائيات</string>
+    <string name="nav_browser">المتصفح الذكي</string>
+    <string name="nav_audit">سجل الدقة</string>
+    <string name="nav_settings">الإعدادات</string>
+</resources>

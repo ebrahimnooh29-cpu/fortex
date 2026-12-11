@@ -24,17 +24,34 @@ jobs:
         with:
           gradle-version: '8.5'
 
+      - name: Decode Optional Signing Keystore
+        env:
+          FG_KEYSTORE_BASE64: ${{ secrets.FG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$FG_KEYSTORE_BASE64" ]; then
+            echo "$FG_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/fortexguard-release.jks"
+            echo "FG_KEYSTORE_PATH=$RUNNER_TEMP/fortexguard-release.jks" >> "$GITHUB_ENV"
+          fi
+
       - name: Build Debug APK
+        env:
+          FG_STORE_PASSWORD: ${{ secrets.FG_STORE_PASSWORD }}
+          FG_KEY_ALIAS: ${{ secrets.FG_KEY_ALIAS }}
+          FG_KEY_PASSWORD: ${{ secrets.FG_KEY_PASSWORD }}
         run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Remove Temporary Keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/fortexguard-release.jks"
 
       - name: Rename APK
         run: |
           mkdir -p release-output
-          cp app/build/outputs/apk/debug/app-debug.apk release-output/FortexGuard-v2.0.apk
+          cp app/build/outputs/apk/debug/app-debug.apk release-output/FortexGuard-v2.1.apk
 
       - name: Upload FortexGuard APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: FortexGuard-APK
-          path: release-output/FortexGuard-v2.0.apk
+          path: release-output/FortexGuard-v2.1.apk
           retention-days: 30

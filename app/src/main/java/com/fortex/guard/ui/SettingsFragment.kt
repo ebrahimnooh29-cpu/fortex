@@ -12,6 +12,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -35,8 +36,10 @@ class SettingsFragment : Fragment() {
 
         val etBaseUrl = view.findViewById<EditText>(R.id.etBaseUrl)
         val etCustomEndpoint = view.findViewById<EditText>(R.id.etCustomEndpoint)
+        val etUsagePageUrl = view.findViewById<EditText>(R.id.etUsagePageUrl)
         val etModemUser = view.findViewById<EditText>(R.id.etModemUser)
         val etModemPass = view.findViewById<EditText>(R.id.etModemPass)
+        val cbAutoLogin = view.findViewById<CheckBox>(R.id.cbAutoLogin)
         val etIntervalSec = view.findViewById<EditText>(R.id.etIntervalSec)
         val etMaxSpeedMBps = view.findViewById<EditText>(R.id.etMaxSpeedMBps)
         val etQuotaGb = view.findViewById<EditText>(R.id.etQuotaGb)
@@ -46,8 +49,10 @@ class SettingsFragment : Fragment() {
         val cfg = db.getConfig()
         etBaseUrl.setText(cfg.baseUrl)
         etCustomEndpoint.setText(cfg.customEndpoint)
+        etUsagePageUrl.setText(cfg.usagePageUrl)
         etModemUser.setText(cfg.username)
         etModemPass.setText(cfg.password)
+        cbAutoLogin.isChecked = cfg.autoLoginEnabled
         etIntervalSec.setText(cfg.intervalSec.toString())
         etMaxSpeedMBps.setText(cfg.maxSpeedMBps.toString())
         if (cfg.quotaGb > 0.0) etQuotaGb.setText(cfg.quotaGb.toString())
@@ -58,15 +63,18 @@ class SettingsFragment : Fragment() {
             val updated = db.getConfig().copy(
                 baseUrl = etBaseUrl.text.toString().trim().ifEmpty { "http://mobile.router" },
                 customEndpoint = etCustomEndpoint.text.toString().trim(),
+                usagePageUrl = etUsagePageUrl.text.toString().trim(),
                 username = etModemUser.text.toString().trim(),
                 password = etModemPass.text.toString(),
-                intervalSec = etIntervalSec.text.toString().toIntOrNull()?.coerceAtLeast(5) ?: 15,
+                autoLoginEnabled = cbAutoLogin.isChecked,
+                intervalSec = etIntervalSec.text.toString().toIntOrNull()?.coerceAtLeast(5) ?: 30,
                 maxSpeedMBps = etMaxSpeedMBps.text.toString().toIntOrNull()?.coerceAtLeast(10) ?: 50,
                 quotaGb = etQuotaGb.text.toString().toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0,
                 packageCost = etPackageCost.text.toString().toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0,
                 currency = etCurrency.text.toString().trim().ifEmpty { "ريال" }
             )
             db.saveConfig(updated)
+            requireContext().sendBroadcast(Intent(MonitorService.ACTION_DATA_UPDATED).setPackage(requireContext().packageName))
             Toast.makeText(requireContext(), "تم حفظ الإعدادات بنجاح", Toast.LENGTH_SHORT).show()
         }
 

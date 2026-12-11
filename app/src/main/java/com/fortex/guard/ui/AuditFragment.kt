@@ -56,7 +56,13 @@ class AuditFragment : Fragment() {
         renderLogs()
     }
 
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        if (!hidden) renderLogs()
+    }
+
     private fun renderLogs() {
+        if (!isAdded) return
         val logs = db.getAuditLogs(150)
         if (logs.isEmpty()) {
             tvAuditLogs.text = "لا توجد أحداث مسجلة بعد.\nعند حدوث أي تصفير لعداد المودم أو قفزة وهمية سيظهر توثيقها هنا فوراً."

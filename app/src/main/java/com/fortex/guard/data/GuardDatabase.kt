@@ -83,45 +83,77 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
             try {
                 db.execSQL("ALTER TABLE devices ADD COLUMN pending_reset_raw INTEGER NOT NULL DEFAULT 0")
             } catch (_: Exception) {}
-            // Mark devices that already have non-zero raw values as baselined
             try {
                 db.execSQL("UPDATE devices SET has_traffic_baseline = 1 WHERE last_raw_total > 0")
             } catch (_: Exception) {}
         }
     }
 
+    private fun normalizeUrl(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+        return when {
+            trimmed.startsWith("http://", ignoreCase = true) -> "http://" + trimmed.substring(7)
+            trimmed.startsWith("https://", ignoreCase = true) -> "https://" + trimmed.substring(8)
+            else -> trimmed
+        }
+    }
+
     fun getConfig(): GuardConfig {
         return GuardConfig(
-            baseUrl = prefs.getString("base_url", "http://mobile.router") ?: "http://mobile.router",
-            customEndpoint = prefs.getString("custom_endpoint", "") ?: "",
+            baseUrl = normalizeUrl(prefs.getString("base_url", "http://mobile.router") ?: "http://mobile.router").trimEnd('/'),
+            customEndpoint = normalizeUrl(prefs.getString("custom_endpoint", "") ?: ""),
+            usagePageUrl = normalizeUrl(prefs.getString("usage_page_url", "") ?: ""),
             username = prefs.getString("username", "admin") ?: "admin",
             password = prefs.getString("password", "") ?: "",
-            intervalSec = prefs.getInt("interval_sec", 15).coerceAtLeast(5),
+            autoLoginEnabled = prefs.getBoolean("auto_login_enabled", true),
+            intervalSec = prefs.getInt("interval_sec", 30).coerceAtLeast(5),
             maxSpeedMBps = prefs.getInt("max_speed_mbps", 50).coerceAtLeast(10),
             quotaGb = prefs.getFloat("quota_gb", 0f).toDouble(),
             packageCost = prefs.getFloat("package_cost", 0f).toDouble(),
             currency = prefs.getString("currency", "ريال") ?: "ريال",
-            serviceEnabled = prefs.getBoolean("service_enabled", false)
+            serviceEnabled = prefs.getBoolean("service_enabled", false),
+            sortOption = prefs.getString("sort_option", SortOption.USAGE_DESC.name) ?: SortOption.USAGE_DESC.name,
+            onlineOnlyFilter = prefs.getBoolean("online_only_filter", false)
         )
     }
 
     fun saveConfig(cfg: GuardConfig) {
         prefs.edit()
-            .putString("base_url", cfg.baseUrl.trimEnd('/'))
-            .putString("custom_endpoint", cfg.customEndpoint.trim())
+            .putString("base_url", normalizeUrl(cfg.baseUrl).trimEnd('/'))
+            .putString("custom_endpoint", normalizeUrl(cfg.customEndpoint))
+            .putString("usage_page_url", normalizeUrl(cfg.usagePageUrl))
             .putString("username", cfg.username.trim())
             .putString("password", cfg.password)
+            .putBoolean("auto_login_enabled", cfg.autoLoginEnabled)
             .putInt("interval_sec", cfg.intervalSec.coerceAtLeast(5))
             .putInt("max_speed_mbps", cfg.maxSpeedMBps.coerceAtLeast(10))
             .putFloat("quota_gb", cfg.quotaGb.toFloat())
             .putFloat("package_cost", cfg.packageCost.toFloat())
             .putString("currency", cfg.currency.ifBlank { "ريال" })
             .putBoolean("service_enabled", cfg.serviceEnabled)
+            .putString("sort_option", cfg.sortOption)
+            .putBoolean("online_only_filter", cfg.onlineOnlyFilter)
+            .apply()
+    }
+
+    fun saveSortAndFilter(sortOption: SortOption, onlineOnly: Boolean) {
+        prefs.edit()
+            .putString("sort_option", sortOption.name)
+            .putBoolean("online_only_filter", onlineOnly)
             .apply()
     }
 
     fun setServiceEnabled(enabled: Boolean) {
         prefs.edit().putBoolean("service_enabled", enabled).apply()
+    }
+
+    fun setBrowserAutoWatch(enabled: Boolean) {
+        prefs.edit().putBoolean("browser_auto_watch", enabled).apply()
+    }
+
+    fun isBrowserAutoWatchEnabled(): Boolean {
+        return prefs.getBoolean("browser_auto_watch", false)
     }
 
     fun saveLastRawResponse(raw: String, source: String) {
@@ -179,6 +211,7 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
                     accTxBytes = devList.sumOf { it.accTxBytes },
                     accTotalBytes = devList.sumOf { it.accTotalBytes },
                     totalResetsSaved = devList.sumOf { it.resetCount },
+                    latestSeenAt = devList.maxOfOrNull { it.lastSeenAt } ?: 0L,
                     deviceKeys = devList.map { it.deviceKey }
                 )
             }.sortedByDescending { it.accTotalBytes }
@@ -214,6 +247,36 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
     @Synchronized
     fun deleteDevice(deviceKey: String) {
         writableDatabase.delete("devices", "device_key = ?", arrayOf(deviceKey))
+    }
+
+    @Synchronized
+    fun resetSingleDeviceUsage(deviceKey: String) {
+        val cv = ContentValues().apply {
+            put("acc_rx", 0L)
+            put("acc_tx", 0L)
+            put("acc_total", 0L)
+            put("reset_count", 0)
+            put("glitch_count", 0)
+            put("pending_zero_count", 0)
+            put("pending_reset_raw", 0L)
+        }
+        writableDatabase.update("devices", cv, "device_key = ?", arrayOf(deviceKey))
+        addAuditLog("INFO", deviceKey, "تم تصفير الرصيد التراكمي لهذا الجهاز يدوياً مع حفظ نقطة الأساس.")
+    }
+
+    @Synchronized
+    fun resetPersonUsage(personName: String) {
+        val cv = ContentValues().apply {
+            put("acc_rx", 0L)
+            put("acc_tx", 0L)
+            put("acc_total", 0L)
+            put("reset_count", 0)
+            put("glitch_count", 0)
+            put("pending_zero_count", 0)
+            put("pending_reset_raw", 0L)
+        }
+        writableDatabase.update("devices", cv, "person_name = ?", arrayOf(personName))
+        addAuditLog("INFO", personName, "تم تصفير الرصيد التراكمي للشخص (بعد التحاسب) مع حفظ نقاط الأساس.")
     }
 
     @Synchronized
@@ -275,7 +338,6 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
                 }
             }
 
-            // Mark devices not in the connected clients list as offline
             val all = getAllDevices()
             for (d in all) {
                 if (d.isOnline && !presentKeys.contains(d.deviceKey)) {

@@ -7,20 +7,12 @@ import com.fortex.guard.data.TrackedDevice
 import com.fortex.guard.ui.FormatUtils
 import kotlin.math.max
 
-/**
- * المحرك الإحصائي المطور (الإصدار 2.0):
- * 1. يفصل تماماً بين بيانات الاستهلاك وبيانات الاتصال (لا يقبل قراءات صفرية من قوائم الاتصال فقط).
- * 2. يعالج التأسيس الأولي (hasTrafficBaseline) فلا يرفض الاستهلاك القائم مسبقاً كـ "قفزة وهمية".
- * 3. يحمي من اختلاف التقريب بين DOM المقرب (1.39Gb) والبايتات الدقيقة من API (يمنع التصفير الكاذب).
- * 4. يطبق تأكيداً ثنائياً (2-Poll Confirmation) على أي هبوط أو تصفير قبل اعتماده، مما يمنع الازدواج نهائياً.
- * 5. يرفض القفزات الوهمية التي تتجاوز السقف الفيزيائي للسرعة.
- */
 class AccuracyEngine(private val db: GuardDatabase) {
 
     companion object {
-        private const val MIN_SPIKE_FLOOR_BYTES = 200L * 1024L * 1024L      // 200 MB floor
-        private const val APPROX_JITTER_FLOOR_BYTES = 16L * 1024L * 1024L   // 16 MB (~0.015 GB rounding tolerance)
-        private const val EXACT_SOURCE_PRIORITY_WINDOW_MS = 90_000L         // Prefer exact API over rounded DOM for 90s
+        private const val MIN_SPIKE_FLOOR_BYTES = 200L * 1024L * 1024L
+        private const val APPROX_JITTER_FLOOR_BYTES = 16L * 1024L * 1024L
+        private const val EXACT_SOURCE_PRIORITY_WINDOW_MS = 90_000L
     }
 
     @Synchronized
@@ -52,7 +44,6 @@ class AccuracyEngine(private val db: GuardDatabase) {
         val normTotal = if (sample.totalBytes > 0L) sample.totalBytes else (sample.rxBytes + sample.txBytes)
         val existing = db.getDevice(sample.key)
 
-        // Brand-new device discovered directly from a traffic source
         if (existing == null) {
             val defaultName = pickBestDisplayName(sample.hostName, sample.key)
             val newDev = TrackedDevice(
@@ -82,12 +73,10 @@ class AccuracyEngine(private val db: GuardDatabase) {
             return
         }
 
-        // If an approximate DOM scrape arrives while exact JSON API is actively working, skip it to prevent rounding jitter!
         if (sample.isApproximate && existing.lastExactTrafficAt > 0L && (now - existing.lastExactTrafficAt) < EXACT_SOURCE_PRIORITY_WINDOW_MS) {
             return
         }
 
-        // First real traffic reading for a device that was previously created ONLY by presence list (get_conn_clients_info)
         if (!existing.hasTrafficBaseline) {
             val betterHost = pickBetterHost(sample.hostName, existing.hostName)
             val betterPerson = if (existing.personName == existing.deviceKey) pickBestDisplayName(betterHost, existing.deviceKey) else existing.personName
@@ -129,9 +118,7 @@ class AccuracyEngine(private val db: GuardDatabase) {
         var resetCount = existing.resetCount
         var glitchCount = existing.glitchCount
 
-        // Case A: Monotonic increase or unchanged (normTotal >= lastRawTotal)
         if (normTotal >= lastRawTotal) {
-            // If we had a pending drop, it was a false transient dip — cancel it cleanly!
             pendingResetCount = 0
             pendingResetRaw = 0L
 
@@ -155,24 +142,18 @@ class AccuracyEngine(private val db: GuardDatabase) {
                 lastRawTx = sample.txBytes
                 lastRawTotal = normTotal
             }
-        }
-        // Case B: Reading dropped below previous raw counter (normTotal < lastRawTotal)
-        else {
+        } else {
             val drop = lastRawTotal - normTotal
-            // Guard against Mb/Gb rounding jitter (e.g., 1.39 GB rounded vs exact bytes)
             val jitterTolerance = if (sample.isApproximate) {
-                max(APPROX_JITTER_FLOOR_BYTES, (lastRawTotal * 2L) / 100L) // 2% or 16 MB for rounded DOM strings
+                max(APPROX_JITTER_FLOOR_BYTES, (lastRawTotal * 2L) / 100L)
             } else {
-                1024L * 1024L // 1 MB tolerance for exact integer counters
+                1024L * 1024L
             }
 
             if (normTotal > 0L && drop <= jitterTolerance) {
-                // Minor backward rounding jitter — ignore without resetting or adding!
                 pendingResetCount = 0
                 pendingResetRaw = 0L
             } else {
-                // Significant drop (either to 0 or genuine mid-interval counter reset)
-                // Require 2 consecutive low readings before confirming reset to eliminate transient double-counting!
                 pendingResetCount += 1
                 if (pendingResetCount < 2) {
                     pendingResetRaw = normTotal
@@ -182,7 +163,6 @@ class AccuracyEngine(private val db: GuardDatabase) {
                         "انخفاض مؤقت للعداد (${FormatUtils.formatBytes(lastRawTotal)} ← ${FormatUtils.formatBytes(normTotal)}) — بانتظار الفحص التالي للتأكيد ومنع الازدواج."
                     )
                 } else {
-                    // Confirmed genuine modem counter reset!
                     if (normTotal > maxPlausibleDelta) {
                         glitchCount += 1
                         pendingResetCount = 0

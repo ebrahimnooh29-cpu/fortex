@@ -59,6 +59,7 @@ data class PersonSummary(
     val accTxBytes: Long,
     val accTotalBytes: Long,
     val totalResetsSaved: Int,
+    val latestSeenAt: Long,
     val deviceKeys: List<String>
 )
 
@@ -78,15 +79,27 @@ data class GlobalCounterState(
     val lastPollAt: Long
 )
 
+enum class SortOption(val label: String) {
+    USAGE_DESC("الأكثر استهلاكاً"),
+    USAGE_ASC("الأقل استهلاكاً"),
+    ONLINE_FIRST("المتصلون الآن أولاً"),
+    RECENT_ACTIVE("الأحدث نشاطاً"),
+    NAME_ASC("الاسم (أبجدياً)")
+}
+
 data class GuardConfig(
     val baseUrl: String = "http://mobile.router",
     val customEndpoint: String = "",
+    val usagePageUrl: String = "",
     val username: String = "admin",
     val password: String = "",
-    val intervalSec: Int = 15,
+    val autoLoginEnabled: Boolean = true,
+    val intervalSec: Int = 30,
     val maxSpeedMBps: Int = 50,
     val quotaGb: Double = 0.0,
     val packageCost: Double = 0.0,
     val currency: String = "ريال",
-    val serviceEnabled: Boolean = false
+    val serviceEnabled: Boolean = false,
+    val sortOption: String = SortOption.USAGE_DESC.name,
+    val onlineOnlyFilter: Boolean = false
 )

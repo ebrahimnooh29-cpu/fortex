@@ -7,27 +7,18 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 
-/**
- * محلل مخصص ودقيق لمودمات فورتكس (mobile.router / 192.168.8.1):
- * - يفصل تماماً بين عمود/حقل "الحصة" (Quota/Limit) وعمود/حقل "الاستخدام الحالي" (Used/Current Usage).
- * - يقرأ جداول المتصفح المهيكلة (DOM JSON Table) بدقة عمود بعمود دون تأثر بالتفاف الأسطر.
- * - لا يمرر أبداً استجابات JSON عشوائية (مثل wifi_mac) إلى محلل النصوص.
- * - يستخرج قائمة المتصلين حالياً (get_conn_clients_info) كبيانات حضور فقط (Presence) دون تصفير العدادات.
- */
 object UniversalTrafficParser {
 
     private val MAC_REGEX = Regex("([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}")
     private val IP_REGEX = Regex("\\b192\\.168\\.\\d{1,3}\\.\\d{1,3}\\b")
     private val UNIT_SIZE_REGEX = Regex("(\\d+(?:\\.\\d+)?)\\s*(TB|GB|MB|KB|Bytes|Byte|B)\\b", RegexOption.IGNORE_CASE)
 
-    // Quota/Limit keys that must NEVER be read as usage
     private val QUOTA_KEYS_LOWER = setOf(
         "limit", "data_limit", "limit_data", "limit_bytes", "limit_size", "limit_val",
         "limit_num", "quota", "data_quota", "max_data", "max_bytes", "threshold",
         "cap", "allow_data", "user_limit", "limit_flow", "limit_flux", "max_flow"
     )
 
-    // Usage keys (current actual consumption)
     private val TOTAL_USAGE_KEYS = listOf(
         "used_bytes", "cur_bytes", "current_bytes", "used_data", "use_data",
         "cur_data", "current_data", "data_used", "data_usage", "cur_usage",
@@ -72,10 +63,6 @@ object UniversalTrafficParser {
         return false
     }
 
-    /**
-     * Parses structured table extracted from WebView DOM:
-     * { "headers": ["اسم", "عنوان MAC", "الحصة", "status", "الاستخدام الحالي"], "rows": [[...], ...] }
-     */
     fun parseStructuredDomTable(jsonStr: String, sourceLabel: String = "DOM"): ParsedModemSnapshot {
         val devices = mutableMapOf<String, RawDeviceSample>()
         try {
@@ -104,7 +91,6 @@ object UniversalTrafficParser {
                     row.optString(idx, "").trim()
                 }
 
-                // Locate MAC cell (strip spaces/newlines inside wrapped MAC like "44-C8-74- FD-36-CC")
                 var detectedMacCol = macCol
                 var mac = ""
                 if (detectedMacCol in cells.indices) {
@@ -124,7 +110,6 @@ object UniversalTrafficParser {
                 }
                 if (mac.isEmpty()) continue
 
-                // Locate Usage cell (NEVER pick quotaCol!)
                 var usageBytes: Long? = null
                 if (usageCol in cells.indices && usageCol != quotaCol && usageCol != detectedMacCol) {
                     val compactedUsage = cells[usageCol].replace(Regex("\\s+"), "")
@@ -133,7 +118,6 @@ object UniversalTrafficParser {
                     }
                 }
 
-                // Fallback: pick the LAST cell containing a data size unit (skipping quotaCol)
                 if (usageBytes == null) {
                     for (idx in cells.indices.reversed()) {
                         if (idx == detectedMacCol || idx == quotaCol) continue
@@ -147,7 +131,6 @@ object UniversalTrafficParser {
 
                 if (usageBytes == null) continue
 
-                // Locate Hostname cell
                 var hostName = ""
                 if (nameCol in cells.indices && nameCol != detectedMacCol && nameCol != usageCol && nameCol != quotaCol) {
                     hostName = cleanHostName(cells[nameCol])
@@ -174,10 +157,6 @@ object UniversalTrafficParser {
         return ParsedModemSnapshot(devices = devices.values.toList(), sourceLabel = sourceLabel)
     }
 
-    /**
-     * Parses connected clients presence list (e.g., get_conn_clients_info).
-     * NEVER produces traffic numbers — strictly Online/IP/HostName metadata.
-     */
     fun parsePresence(raw: String): List<PresenceSample> {
         val text = raw.trim()
         if (text.isEmpty() || (!text.startsWith("{") && !text.startsWith("["))) return emptyList()
@@ -194,7 +173,6 @@ object UniversalTrafficParser {
     }
 
     private fun collectPresenceObject(obj: JSONObject, out: MutableMap<String, PresenceSample>) {
-        // Ignore router self-info objects (e.g. {"result":0,"wifi_mac":"..."})
         if (obj.has("wifi_mac") || obj.has("bssid") || obj.has("wan_mac")) return
 
         val macRaw = readString(obj, CLIENT_MAC_KEYS).replace(Regex("\\s+"), "")
@@ -225,9 +203,6 @@ object UniversalTrafficParser {
         }
     }
 
-    /**
-     * Parses traffic responses (JSON or XML). NEVER falls back to plain-text regex for JSON/XML payloads!
-     */
     fun parseTraffic(raw: String, sourceLabel: String = "auto"): ParsedModemSnapshot {
         val text = raw.trim()
         if (text.isEmpty()) return ParsedModemSnapshot(emptyList(), sourceLabel = sourceLabel)
@@ -290,7 +265,6 @@ object UniversalTrafficParser {
     }
 
     private fun traverseJsonTraffic(obj: JSONObject, out: MutableMap<String, RawDeviceSample>) {
-        // Never treat router self-status objects as clients
         if (obj.has("wifi_mac") || obj.has("bssid") || obj.has("wan_mac")) return
 
         extractTrafficFromJsonObject(obj)?.let { dev ->
@@ -336,12 +310,10 @@ object UniversalTrafficParser {
         val validIp = IP_REGEX.find(ipRaw)?.value ?: ""
         if (validMac.isEmpty() && validIp.isEmpty()) return null
 
-        // Check explicit usage keys first (never touching QUOTA_KEYS_LOWER!)
         val totalPair = readLongOrHuman(obj, TOTAL_USAGE_KEYS)
         val rxPair = readLongOrHuman(obj, RX_KEYS)
         val txPair = readLongOrHuman(obj, TX_KEYS)
 
-        // Fallback dynamic key scan for vendor-specific names like "cur_use_bytes" or "used_val" (strictly excluding quota/limit keys)
         var dynTotalPair: Pair<Long, Boolean>? = null
         if (totalPair == null && rxPair == null && txPair == null) {
             val keys = obj.keys()
@@ -360,7 +332,6 @@ object UniversalTrafficParser {
         }
 
         val finalTotalPair = totalPair ?: dynTotalPair
-        // CRITICAL: If this JSON object has NO traffic fields at all (e.g. get_conn_clients_info), DO NOT return 0B!
         if (finalTotalPair == null && rxPair == null && txPair == null) {
             return null
         }
@@ -463,7 +434,6 @@ object UniversalTrafficParser {
         return ""
     }
 
-    // Returns Pair(bytes, isApproximate)
     private fun readLongOrHuman(obj: JSONObject, keys: List<String>): Pair<Long, Boolean>? {
         for (k in keys) {
             if (obj.has(k) && !obj.isNull(k)) {
@@ -480,7 +450,6 @@ object UniversalTrafficParser {
             is Number -> {
                 val numVal = raw.toDouble()
                 if (numVal < 0.0) return null
-                // Check if companion unit key exists (e.g. "used_unit" or "unit")
                 val unitKey = listOf("${key}_unit", "used_unit", "cur_unit", "unit").firstOrNull { obj.has(it) }
                 val unitStr = if (unitKey != null) obj.optString(unitKey, "").trim() else ""
                 if (unitStr.isNotEmpty() && UNIT_SIZE_REGEX.containsMatchIn("1$unitStr")) {

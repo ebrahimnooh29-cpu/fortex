@@ -26,7 +26,7 @@
                 android:hint="http://mobile.router"
                 android:inputType="textUri"
                 android:paddingHorizontal="10dp"
-                android:text="http://192.168.8.1"
+                android:text="http://mobile.router"
                 android:textColor="@color/text_primary"
                 android:textSize="13sp" />
 
@@ -60,7 +60,7 @@
             <Button
                 android:id="@+id/btnScrapeDom"
                 android:layout_width="0dp"
-                android:layout_height="38dp"
+                android:layout_height="36dp"
                 android:layout_weight="1"
                 android:backgroundTint="@color/accent_emerald"
                 android:text="قراءة الجدول"
@@ -71,7 +71,7 @@
             <Button
                 android:id="@+id/btnAutoBrowserWatch"
                 android:layout_width="0dp"
-                android:layout_height="38dp"
+                android:layout_height="36dp"
                 android:layout_marginStart="5dp"
                 android:layout_weight="1"
                 android:backgroundTint="@color/surface_elevated"
@@ -82,7 +82,7 @@
             <Button
                 android:id="@+id/btnCapturedApis"
                 android:layout_width="0dp"
-                android:layout_height="38dp"
+                android:layout_height="36dp"
                 android:layout_marginStart="5dp"
                 android:layout_weight="1"
                 android:backgroundTint="@color/surface_elevated"
@@ -91,12 +91,40 @@
                 android:textSize="11sp" />
         </LinearLayout>
 
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="5dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnAutoLoginNow"
+                android:layout_width="0dp"
+                android:layout_height="34dp"
+                android:layout_weight="1"
+                android:backgroundTint="@color/surface_elevated"
+                android:text="دخول تلقائي الآن"
+                android:textColor="@color/accent_emerald"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/btnGoUsagePage"
+                android:layout_width="0dp"
+                android:layout_height="34dp"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:backgroundTint="@color/surface_elevated"
+                android:text="فتح صفحة الاستهلاك"
+                android:textColor="@color/accent_cyan"
+                android:textSize="11sp" />
+        </LinearLayout>
+
         <TextView
             android:id="@+id/tvBrowserHint"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="سجّل دخولك وافتح صفحة (حد بيانات المستخدم)؛ سيتم حفظ الجلسة واعتماد رابط فورتكس تلقائياً دون خلط الحصة بالاستخدام."
+            android:text="يدعم الدخول التلقائي بكلمة المرور المحفوظة في الإعدادات ويبقى مفتوحاً عند التنقل بين التبويبات."
             android:textColor="@color/text_secondary"
             android:textSize="11sp" />
     </LinearLayout>

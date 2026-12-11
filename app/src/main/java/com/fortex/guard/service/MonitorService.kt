@@ -99,7 +99,6 @@ class MonitorService : Service() {
                 db.saveLastRawResponse(res.rawBody, res.endpointUsed)
             }
 
-            // Update connected clients online/offline status strictly from presence list
             res.onlineClients?.let { online ->
                 db.updatePresenceList(online)
             }
@@ -112,9 +111,9 @@ class MonitorService : Service() {
                 db.saveLastStatusMessage(msg)
                 updateNotification("الإجمالي: ${FormatUtils.formatBytes(totalAcc)} | متصلون: $onlineCount")
             } else if (res.sessionExpired) {
-                val msg = "انتهت الجلسة ($timeStr): افتح (المتصفح الذكي) وسجّل الدخول."
+                val msg = "انتهت الجلسة ($timeStr): افتح (المتصفح الذكي) للدخول التلقائي."
                 db.saveLastStatusMessage(msg)
-                updateNotification("⚠️ انتهت جلسة المودم — سجّل الدخول في المتصفح الذكي")
+                updateNotification("⚠️ انتهت جلسة المودم — افتح المتصفح الذكي للتحديث")
             } else {
                 val err = res.errorMessage ?: "تعذر قراءة بيانات المودم"
                 db.saveLastStatusMessage("تنبيه ($timeStr): $err")

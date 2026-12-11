@@ -21,6 +21,7 @@ import com.fortex.guard.engine.AccuracyEngine
 import com.fortex.guard.engine.ModemClient
 import com.fortex.guard.engine.UniversalTrafficParser
 import com.fortex.guard.service.MonitorService
+import org.json.JSONObject
 import java.util.Locale
 
 class BrowserFragment : Fragment() {
@@ -36,6 +37,8 @@ class BrowserFragment : Fragment() {
     private val discoveredEndpoints = LinkedHashSet<String>()
     private val autoHandler = Handler(Looper.getMainLooper())
     private var autoWatchActive = false
+    private var lastAutoLoginAttemptAt = 0L
+    private var hasRedirectedAfterLogin = false
 
     private val autoWatchRunnable = object : Runnable {
         override fun run() {
@@ -61,8 +64,9 @@ class BrowserFragment : Fragment() {
         btnCapturedApis = view.findViewById(R.id.btnCapturedApis)
         btnAutoBrowserWatch = view.findViewById(R.id.btnAutoBrowserWatch)
 
-        val baseUrl = db.getConfig().baseUrl
-        etUrl.setText(baseUrl)
+        val cfg = db.getConfig()
+        val initialUrl = cfg.usagePageUrl.ifBlank { cfg.baseUrl }
+        etUrl.setText(initialUrl)
 
         webView.setBackgroundColor(Color.WHITE)
 
@@ -110,22 +114,42 @@ class BrowserFragment : Fragment() {
                 CookieManager.getInstance().flush()
                 if (url != null) {
                     etUrl.setText(url)
-                    // Auto-update baseUrl if router redirected 192.168.8.1 -> http://mobile.router
                     val origin = Regex("^(https?://[^/]+)").find(url)?.groupValues?.get(1)
                     if (origin != null && (origin.contains("mobile.router") || origin.contains("192.168."))) {
-                        val cfg = db.getConfig()
-                        if (cfg.baseUrl != origin) {
-                            db.saveConfig(cfg.copy(baseUrl = origin))
+                        val currentCfg = db.getConfig()
+                        if (currentCfg.baseUrl != origin) {
+                            db.saveConfig(currentCfg.copy(baseUrl = origin))
                         }
                     }
                 }
                 injectSnifferJs()
+
+                val currentCfg = db.getConfig()
+                val lowerUrl = (url ?: "").lowercase(Locale.US)
+                if (currentCfg.autoLoginEnabled && currentCfg.password.isNotBlank()) {
+                    if (lowerUrl.contains("login") || lowerUrl.endsWith("/")) {
+                        val now = System.currentTimeMillis()
+                        if (now - lastAutoLoginAttemptAt > 6000L) {
+                            lastAutoLoginAttemptAt = now
+                            webView.postDelayed({ attemptAutoLogin(silent = true) }, 700L)
+                        }
+                    }
+                }
+
+                if (!lowerUrl.contains("login") && currentCfg.usagePageUrl.isNotBlank() && !hasRedirectedAfterLogin) {
+                    if (!lowerUrl.contains(currentCfg.usagePageUrl.lowercase(Locale.US))) {
+                        hasRedirectedAfterLogin = true
+                        webView.postDelayed({
+                            if (isAdded) webView.loadUrl(currentCfg.usagePageUrl)
+                        }, 900L)
+                    }
+                }
             }
         }
 
         view.findViewById<Button>(R.id.btnBrowserGo).setOnClickListener {
             var target = etUrl.text.toString().trim()
-            if (!target.startsWith("http://") && !target.startsWith("https://")) {
+            if (!target.startsWith("http://", true) && !target.startsWith("https://", true)) {
                 target = "http://$target"
             }
             webView.loadUrl(target)
@@ -140,15 +164,23 @@ class BrowserFragment : Fragment() {
             scrapeCurrentPageTable(silent = false)
         }
 
+        view.findViewById<Button>(R.id.btnAutoLoginNow).setOnClickListener {
+            attemptAutoLogin(silent = false)
+        }
+
+        view.findViewById<Button>(R.id.btnGoUsagePage).setOnClickListener {
+            navigateToUsagePage()
+        }
+
         btnAutoBrowserWatch.setOnClickListener {
             autoWatchActive = !autoWatchActive
+            db.setBrowserAutoWatch(autoWatchActive)
+            updateAutoWatchUi()
             if (autoWatchActive) {
-                btnAutoBrowserWatch.text = "تلقائي: نشط"
                 autoHandler.removeCallbacks(autoWatchRunnable)
                 autoHandler.post(autoWatchRunnable)
                 Toast.makeText(requireContext(), "تم تفعيل القراءة التلقائية للجدول!", Toast.LENGTH_SHORT).show()
             } else {
-                btnAutoBrowserWatch.text = "تلقائي: إيقاف"
                 autoHandler.removeCallbacks(autoWatchRunnable)
             }
         }
@@ -157,13 +189,108 @@ class BrowserFragment : Fragment() {
             showDiscoveredApisDialog()
         }
 
-        webView.loadUrl(baseUrl)
+        autoWatchActive = db.isBrowserAutoWatchEnabled()
+        updateAutoWatchUi()
+        if (autoWatchActive) {
+            autoHandler.postDelayed(autoWatchRunnable, 2000L)
+        }
+
+        webView.loadUrl(initialUrl)
     }
 
     override fun onDestroyView() {
-        autoWatchActive = false
         autoHandler.removeCallbacks(autoWatchRunnable)
         super.onDestroyView()
+    }
+
+    private fun updateAutoWatchUi() {
+        btnAutoBrowserWatch.text = if (autoWatchActive) "تلقائي: نشط" else "تلقائي: إيقاف"
+    }
+
+    private fun attemptAutoLogin(silent: Boolean) {
+        if (!isAdded) return
+        val cfg = db.getConfig()
+        if (cfg.password.isBlank()) {
+            if (!silent) {
+                Toast.makeText(requireContext(), "أدخل كلمة مرور المودم في تبويب الإعدادات أولاً.", Toast.LENGTH_LONG).show()
+            }
+            return
+        }
+
+        val userJson = JSONObject.quote(cfg.username.ifBlank { "admin" })
+        val passJson = JSONObject.quote(cfg.password)
+
+        val js = """
+            (function() {
+                var passInput = document.querySelector('input[type="password"]');
+                if (!passInput) return "NO_LOGIN_FORM";
+                var userInput = document.querySelector('input[type="text"], input[name*="user" i], input[id*="user" i]');
+                function setVal(el, val) {
+                    if (!el) return;
+                    el.focus();
+                    el.value = val;
+                    el.dispatchEvent(new Event('input', { bubbles: true }));
+                    el.dispatchEvent(new Event('change', { bubbles: true }));
+                    el.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }));
+                }
+                if (userInput && !userInput.disabled && !userInput.readOnly) {
+                    setVal(userInput, $userJson);
+                }
+                setVal(passInput, $passJson);
+                var btn = document.querySelector('button[type="submit"], input[type="submit"], button[id*="login" i], input[id*="login" i], a[id*="login" i], .login-btn, .btn-login, button');
+                if (btn) {
+                    setTimeout(function() { btn.click(); }, 180);
+                    return "SUBMITTED";
+                }
+                var form = passInput.closest('form');
+                if (form) {
+                    form.submit();
+                    return "FORM_SUBMITTED";
+                }
+                return "FILLED_ONLY";
+            })();
+        """.trimIndent()
+
+        webView.evaluateJavascript(js) { res ->
+            if (!isAdded || silent) return@evaluateJavascript
+            when {
+                res?.contains("SUBMITTED") == true -> Toast.makeText(requireContext(), "تم إدخال كلمة المرور وتسجيل الدخول تلقائياً", Toast.LENGTH_SHORT).show()
+                res?.contains("FILLED_ONLY") == true -> Toast.makeText(requireContext(), "تمت تعبئة كلمة المرور — اضغط زر الدخول", Toast.LENGTH_SHORT).show()
+                else -> Toast.makeText(requireContext(), "أنت مسجّل الدخول بالفعل أو لا يوجد نموذج دخول في هذه الصفحة.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun navigateToUsagePage() {
+        val cfg = db.getConfig()
+        if (cfg.usagePageUrl.isNotBlank()) {
+            webView.loadUrl(cfg.usagePageUrl)
+            return
+        }
+        val js = """
+            (function() {
+                var candidates = document.querySelectorAll('a, li, div, span, button');
+                var targets = ['حد بيانات المستخدم', 'خطة البيانات', 'user data limit', 'data plan', 'data limit'];
+                for (var i = 0; i < candidates.length; i++) {
+                    var txt = (candidates[i].innerText || '').trim().toLowerCase();
+                    for (var t = 0; t < targets.length; t++) {
+                        if (txt === targets[t] || (txt.length < 30 && txt.indexOf(targets[t]) !== -1)) {
+                            candidates[i].click();
+                            return "CLICKED:" + txt;
+                        }
+                    }
+                }
+                return "NOT_FOUND";
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(js) { res ->
+            if (!isAdded) return@evaluateJavascript
+            if (res?.contains("CLICKED") == true) {
+                Toast.makeText(requireContext(), "تم الانتقال لقسم خطة البيانات", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(requireContext(), "افتح صفحة حد بيانات المستخدم ثم يمكنك حفظ رابطها في الإعدادات.", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun injectSnifferJs() {
@@ -278,7 +405,6 @@ class BrowserFragment : Fragment() {
             val lowerUrl = url.lowercase(Locale.US)
             if (UniversalTrafficParser.isSessionExpiredResponse(body)) return
 
-            // 1. Presence-only endpoint (NEVER touches traffic counters!)
             if (lowerUrl.contains("get_conn_clients_info")) {
                 val presence = UniversalTrafficParser.parsePresence(body)
                 if (presence.isNotEmpty()) {
@@ -290,7 +416,6 @@ class BrowserFragment : Fragment() {
                 return
             }
 
-            // 2. Ignore irrelevant router system/wifi/enable endpoints
             if (lowerUrl.contains("limit_enable") || lowerUrl.contains("login") ||
                 lowerUrl.contains("wifi_mac") || lowerUrl.contains("sysinfo") ||
                 lowerUrl.contains("language")
@@ -298,7 +423,6 @@ class BrowserFragment : Fragment() {
                 return
             }
 
-            // 3. Only parse traffic endpoints
             val isTrafficEndpoint = lowerUrl.contains("data_limit_list") ||
                 lowerUrl.contains("host-list") ||
                 lowerUrl.contains("station_list") ||
@@ -314,7 +438,7 @@ class BrowserFragment : Fragment() {
 
                 val cfg = db.getConfig()
                 val fullClean = modemClient.stripCacheBuster(
-                    if (url.startsWith("http")) url else "${cfg.baseUrl}/${url.trimStart('/')}"
+                    if (url.startsWith("http", true)) url else "${cfg.baseUrl}/${url.trimStart('/')}"
                 )
                 if (lowerUrl.contains("data_limit_list") && cfg.customEndpoint != fullClean) {
                     db.saveConfig(cfg.copy(customEndpoint = fullClean))

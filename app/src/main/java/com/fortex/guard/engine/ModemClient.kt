@@ -9,13 +9,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
 
-/**
- * عميل اتصال مخصص لمودم فورتكس (mobile.router / 192.168.8.1):
- * 1. يجمع الكوكيز تلقائياً من جميع النطاقات (mobile.router و 192.168.8.1).
- * 2. يحدّث معامل الوقت &_=<timestamp> تلقائياً لمنع قراءة استجابات قديمة مخزنة مؤقتاً.
- * 3. يفحص رابط الاستهلاك (get_user_data_limit_list) ورابط المتصلين (get_conn_clients_info) بشكل منفصل تماماً.
- * 4. يكتشف انتهاء الجلسة بوضوح بدلاً من إظهار 0 أجهزة.
- */
 class ModemClient {
 
     private val http = OkHttpClient.Builder()
@@ -54,11 +47,10 @@ class ModemClient {
         val baseCandidates = buildBaseCandidates(cfg.baseUrl)
         val cookieHeader = gatherAllCookies(baseCandidates, cfg.customEndpoint)
 
-        // 1. Fetch traffic data (custom endpoint first, then Fortex native endpoint)
         val trafficUrls = mutableListOf<String>()
         if (cfg.customEndpoint.isNotBlank()) {
-            val cleaned = stripCacheBuster(cfg.customEndpoint)
-            if (cleaned.startsWith("http")) {
+            val cleaned = stripCacheBuster(normalizeScheme(cfg.customEndpoint))
+            if (cleaned.startsWith("http://") || cleaned.startsWith("https://")) {
                 trafficUrls.add(cleaned)
             } else {
                 baseCandidates.forEach { b -> trafficUrls.add("$b/${cleaned.trimStart('/')}") }
@@ -106,7 +98,6 @@ class ModemClient {
             }
         }
 
-        // 2. Fetch connected clients presence (get_conn_clients_info) — STRICTLY for online/IP/hostname!
         var onlineClients: List<PresenceSample>? = null
         val presenceUrl = appendFreshTimestamp("$activeBase$FORTEX_CONN_CLIENTS_PATH")
         tryGet(presenceUrl, cookieHeader, cfg)?.let { (code, finalUrl, body) ->
@@ -118,7 +109,6 @@ class ModemClient {
             }
         }
 
-        // 3. Optional global traffic enrichment
         if (bestSnapshot != null) {
             bestSnapshot = enrichWithGlobalStats(bestSnapshot, activeBase, cookieHeader, cfg)
             return FetchResult(
@@ -131,7 +121,7 @@ class ModemClient {
         }
 
         val errMsg = when {
-            detectedSessionExpired -> "انتهت جلسة المودم! افتح (المتصفح الذكي) وسجّل الدخول مجدداً."
+            detectedSessionExpired -> "انتهت جلسة المودم! افتح (المتصفح الذكي) وسيدخل تلقائياً لتحديث الجلسة."
             bestRaw.isNotEmpty() -> "تم الوصول للمودم لكن لم يتم التعرف على حقول الاستهلاك. افتح (سجل الدقة ← عرض الاستجابة الخام)."
             else -> "تعذر الاتصال بالمودم (تأكد من الاتصال بشبكة فورتكس)."
         }
@@ -167,9 +157,18 @@ class ModemClient {
         return current
     }
 
+    private fun normalizeScheme(url: String): String {
+        val t = url.trim()
+        return when {
+            t.startsWith("http://", ignoreCase = true) -> "http://" + t.substring(7)
+            t.startsWith("https://", ignoreCase = true) -> "https://" + t.substring(8)
+            else -> t
+        }
+    }
+
     private fun buildBaseCandidates(configuredBase: String): List<String> {
         val list = LinkedHashSet<String>()
-        val clean = configuredBase.trim().trimEnd('/')
+        val clean = normalizeScheme(configuredBase).trimEnd('/')
         if (clean.startsWith("http://") || clean.startsWith("https://")) {
             list.add(clean)
         } else if (clean.isNotEmpty()) {
@@ -183,7 +182,8 @@ class ModemClient {
     private fun gatherAllCookies(bases: List<String>, customEndpoint: String): String {
         val cookieMap = LinkedHashMap<String, String>()
         val urls = mutableListOf<String>()
-        if (customEndpoint.startsWith("http")) urls.add(customEndpoint)
+        val normCustom = normalizeScheme(customEndpoint)
+        if (normCustom.startsWith("http://") || normCustom.startsWith("https://")) urls.add(normCustom)
         urls.addAll(bases)
 
         try {

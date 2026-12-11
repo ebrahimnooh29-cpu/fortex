@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -21,6 +23,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.fortex.guard.R
 import com.fortex.guard.data.GuardDatabase
+import com.fortex.guard.data.SortOption
 import com.fortex.guard.engine.ReportGenerator
 import com.fortex.guard.service.MonitorService
 import java.util.Locale
@@ -30,9 +33,13 @@ class DashboardFragment : Fragment() {
     private lateinit var db: GuardDatabase
     private lateinit var adapter: UsageAdapter
     private var personMode = true
+    private var currentSort = SortOption.USAGE_DESC
+    private var onlineOnly = false
+    private var searchQuery = ""
 
     private lateinit var tvServiceBadge: TextView
     private lateinit var tvTotalUsage: TextView
+    private lateinit var tvOnlineCountBadge: TextView
     private lateinit var tvSubMetrics: TextView
     private lateinit var tvQuotaInfo: TextView
     private lateinit var tvLastPollStatus: TextView
@@ -41,6 +48,9 @@ class DashboardFragment : Fragment() {
     private lateinit var btnToggleService: Button
     private lateinit var btnModePersons: Button
     private lateinit var btnModeDevices: Button
+    private lateinit var btnSortMode: Button
+    private lateinit var btnFilterOnline: Button
+    private lateinit var etSearchDevice: EditText
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -56,8 +66,17 @@ class DashboardFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         db = GuardDatabase(requireContext())
 
+        val savedCfg = db.getConfig()
+        currentSort = try {
+            SortOption.valueOf(savedCfg.sortOption)
+        } catch (_: Exception) {
+            SortOption.USAGE_DESC
+        }
+        onlineOnly = savedCfg.onlineOnlyFilter
+
         tvServiceBadge = view.findViewById(R.id.tvServiceBadge)
         tvTotalUsage = view.findViewById(R.id.tvTotalUsage)
+        tvOnlineCountBadge = view.findViewById(R.id.tvOnlineCountBadge)
         tvSubMetrics = view.findViewById(R.id.tvSubMetrics)
         tvQuotaInfo = view.findViewById(R.id.tvQuotaInfo)
         tvLastPollStatus = view.findViewById(R.id.tvLastPollStatus)
@@ -66,6 +85,9 @@ class DashboardFragment : Fragment() {
         btnToggleService = view.findViewById(R.id.btnToggleService)
         btnModePersons = view.findViewById(R.id.btnModePersons)
         btnModeDevices = view.findViewById(R.id.btnModeDevices)
+        btnSortMode = view.findViewById(R.id.btnSortMode)
+        btnFilterOnline = view.findViewById(R.id.btnFilterOnline)
+        etSearchDevice = view.findViewById(R.id.etSearchDevice)
 
         val rv = view.findViewById<RecyclerView>(R.id.rvUsageList)
         rv.layoutManager = LinearLayoutManager(requireContext())
@@ -124,7 +146,28 @@ class DashboardFragment : Fragment() {
             refreshUi()
         }
 
+        btnSortMode.setOnClickListener {
+            showSortPickerDialog()
+        }
+
+        btnFilterOnline.setOnClickListener {
+            onlineOnly = !onlineOnly
+            db.saveSortAndFilter(currentSort, onlineOnly)
+            updateSortFilterButtons()
+            refreshUi()
+        }
+
+        etSearchDevice.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                searchQuery = s?.toString()?.trim()?.lowercase(Locale.US) ?: ""
+                refreshUi()
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+
         updateModeButtons()
+        updateSortFilterButtons()
         refreshUi()
     }
 
@@ -148,6 +191,41 @@ class DashboardFragment : Fragment() {
         }
     }
 
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        if (!hidden) refreshUi()
+    }
+
+    private fun showSortPickerDialog() {
+        val options = SortOption.values()
+        val labels = options.map { it.label }.toTypedArray()
+        val selectedIndex = options.indexOf(currentSort).coerceAtLeast(0)
+
+        AlertDialog.Builder(requireContext())
+            .setTitle("ترتيب القائمة حسب")
+            .setSingleChoiceItems(labels, selectedIndex) { dialog, which ->
+                currentSort = options[which]
+                db.saveSortAndFilter(currentSort, onlineOnly)
+                updateSortFilterButtons()
+                refreshUi()
+                dialog.dismiss()
+            }
+            .setNegativeButton("إغلاق", null)
+            .show()
+    }
+
+    private fun updateSortFilterButtons() {
+        val ctx = requireContext()
+        btnSortMode.text = "فرز: ${currentSort.label} ▾"
+        if (onlineOnly) {
+            btnFilterOnline.text = "عرض: المتصلون فقط"
+            btnFilterOnline.setTextColor(ContextCompat.getColor(ctx, R.color.accent_emerald))
+        } else {
+            btnFilterOnline.text = "عرض: الكل"
+            btnFilterOnline.setTextColor(ContextCompat.getColor(ctx, R.color.text_primary))
+        }
+    }
+
     private fun updateModeButtons() {
         val ctx = requireContext()
         if (personMode) {
@@ -166,10 +244,11 @@ class DashboardFragment : Fragment() {
     fun refreshUi() {
         if (!isAdded) return
         val cfg = db.getConfig()
-        val devices = db.getAllDevices()
-        val totalBytes = devices.sumOf { it.accTotalBytes }
-        val totalResets = devices.sumOf { it.resetCount }
-        val totalGlitches = devices.sumOf { it.glitchCount }
+        val allDevices = db.getAllDevices()
+        val totalBytes = allDevices.sumOf { it.accTotalBytes }
+        val totalResets = allDevices.sumOf { it.resetCount }
+        val totalGlitches = allDevices.sumOf { it.glitchCount }
+        val onlineDevicesCount = allDevices.count { it.isOnline }
         val globalAcc = db.getGlobalCounter().accTotalBytes
 
         if (MonitorService.isRunning) {
@@ -185,6 +264,7 @@ class DashboardFragment : Fragment() {
         }
 
         tvTotalUsage.text = FormatUtils.formatBytes(totalBytes)
+        tvOnlineCountBadge.text = "متصلون: $onlineDevicesCount / ${allDevices.size}"
         val globalText = if (globalAcc > 0L) FormatUtils.formatBytes(globalAcc) else "--"
         tvSubMetrics.text = "المودم العام: $globalText | تصفير تم إنقاذه: $totalResets | قفزات مرفوضة: $totalGlitches"
         tvLastPollStatus.text = db.getLastStatusMessage()
@@ -200,17 +280,31 @@ class DashboardFragment : Fragment() {
             tvQuotaInfo.text = "اضبط حجم وسعر الباقة في الإعدادات لحساب التكلفة العادلة لكل صديق تلقائياً."
         }
 
-        if (devices.isEmpty()) {
-            tvEmptyState.visibility = View.VISIBLE
-            adapter.submitList(emptyList())
-            return
-        }
-        tvEmptyState.visibility = View.GONE
-
         val denom = totalBytes.coerceAtLeast(1L).toDouble()
 
         val cards = if (personMode) {
-            db.getPersonSummaries().map { p ->
+            var persons = db.getPersonSummaries()
+            if (onlineOnly) {
+                persons = persons.filter { it.onlineDeviceCount > 0 }
+            }
+            if (searchQuery.isNotEmpty()) {
+                persons = persons.filter { p ->
+                    p.personName.lowercase(Locale.US).contains(searchQuery) ||
+                        p.deviceKeys.any { it.lowercase(Locale.US).contains(searchQuery) }
+                }
+            }
+            persons = when (currentSort) {
+                SortOption.USAGE_DESC -> persons.sortedByDescending { it.accTotalBytes }
+                SortOption.USAGE_ASC -> persons.sortedBy { it.accTotalBytes }
+                SortOption.ONLINE_FIRST -> persons.sortedWith(
+                    compareByDescending<com.fortex.guard.data.PersonSummary> { it.onlineDeviceCount > 0 }
+                        .thenByDescending { it.accTotalBytes }
+                )
+                SortOption.RECENT_ACTIVE -> persons.sortedByDescending { it.latestSeenAt }
+                SortOption.NAME_ASC -> persons.sortedBy { it.personName.lowercase(Locale.US) }
+            }
+
+            persons.map { p ->
                 val pct = ((p.accTotalBytes * 100.0) / denom).toInt()
                 val costStr = computeCostSnippet(p.accTotalBytes, pct, cfg.quotaGb, cfg.packageCost, cfg.currency)
                 val statusDot = if (p.onlineDeviceCount > 0) "🟢 متصل الآن" else "⚪ غير متصل"
@@ -222,13 +316,36 @@ class DashboardFragment : Fragment() {
                     title = p.personName,
                     subtitle = "$statusDot • الأجهزة: ${p.deviceCount}$costStr",
                     totalFormatted = FormatUtils.formatBytes(p.accTotalBytes),
-                    detailsLine = "${rxTxPart}النسبة من الإجمالي: $pct%",
+                    detailsLine = "${rxTxPart}النسبة: $pct% | آخر ظهور: ${FormatUtils.formatTime(p.latestSeenAt)}",
                     percent = pct,
                     resetsSaved = p.totalResetsSaved,
                     isPersonMode = true
                 )
             }
         } else {
+            var devices = allDevices
+            if (onlineOnly) {
+                devices = devices.filter { it.isOnline }
+            }
+            if (searchQuery.isNotEmpty()) {
+                devices = devices.filter { d ->
+                    d.personName.lowercase(Locale.US).contains(searchQuery) ||
+                        d.mac.lowercase(Locale.US).contains(searchQuery) ||
+                        d.lastIp.lowercase(Locale.US).contains(searchQuery) ||
+                        d.hostName.lowercase(Locale.US).contains(searchQuery)
+                }
+            }
+            devices = when (currentSort) {
+                SortOption.USAGE_DESC -> devices.sortedByDescending { it.accTotalBytes }
+                SortOption.USAGE_ASC -> devices.sortedBy { it.accTotalBytes }
+                SortOption.ONLINE_FIRST -> devices.sortedWith(
+                    compareByDescending<com.fortex.guard.data.TrackedDevice> { it.isOnline }
+                        .thenByDescending { it.accTotalBytes }
+                )
+                SortOption.RECENT_ACTIVE -> devices.sortedByDescending { it.lastSeenAt }
+                SortOption.NAME_ASC -> devices.sortedBy { it.personName.lowercase(Locale.US) }
+            }
+
             devices.map { d ->
                 val pct = ((d.accTotalBytes * 100.0) / denom).toInt()
                 val statusDot = if (d.isOnline) "🟢" else "⚪"
@@ -237,13 +354,15 @@ class DashboardFragment : Fragment() {
                     title = "$statusDot ${d.personName}",
                     subtitle = "MAC: ${d.mac.ifBlank { "--" }} | IP: ${d.lastIp.ifBlank { "--" }}",
                     totalFormatted = FormatUtils.formatBytes(d.accTotalBytes),
-                    detailsLine = "عداد المودم الحالي: ${FormatUtils.formatBytes(d.lastRawTotal)} | النسبة: $pct%",
+                    detailsLine = "عداد المودم: ${FormatUtils.formatBytes(d.lastRawTotal)} | النسبة: $pct%",
                     percent = pct,
                     resetsSaved = d.resetCount,
                     isPersonMode = false
                 )
             }
         }
+
+        tvEmptyState.visibility = if (cards.isEmpty()) View.VISIBLE else View.GONE
         adapter.submitList(cards)
     }
 
@@ -264,12 +383,12 @@ class DashboardFragment : Fragment() {
             setText(item.title.replace("🟢 ", "").replace("⚪ ", ""))
         }
 
-        val title = if (item.isPersonMode) "إعادة تسمية الشخص" else "إدارة الجهاز (${item.id})"
+        val title = if (item.isPersonMode) "إدارة حساب: ${item.id}" else "إدارة الجهاز (${item.id})"
         val builder = AlertDialog.Builder(requireContext())
             .setTitle(title)
-            .setMessage("تلميح: إذا كان لصديقك أكثر من جهاز أو MAC متغير، امنحهما نفس الاسم ليتم جمع استهلاكهما معاً تلقائياً.")
+            .setMessage("تلميح: لدمج عدة أجهزة لشخص واحد امنحهما نفس الاسم. يمكنك أيضاً تصفير رصيد هذا الحساب وحده بعد التحاسب.")
             .setView(input)
-            .setPositiveButton("حفظ") { _, _ ->
+            .setPositiveButton("حفظ الاسم") { _, _ ->
                 val newName = input.text.toString().trim()
                 if (newName.isNotEmpty()) {
                     if (item.isPersonMode) {
@@ -282,11 +401,27 @@ class DashboardFragment : Fragment() {
             }
             .setNegativeButton("إلغاء", null)
 
-        if (!item.isPersonMode) {
-            builder.setNeutralButton("حذف الجهاز") { _, _ ->
-                db.deleteDevice(item.id)
+        if (item.isPersonMode) {
+            builder.setNeutralButton("تصفير رصيده") { _, _ ->
+                db.resetPersonUsage(item.id)
                 refreshUi()
-                Toast.makeText(requireContext(), "تم حذف الجهاز من السجل", Toast.LENGTH_SHORT).show()
+                Toast.makeText(requireContext(), "تم تصفير رصيد ${item.id}", Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            builder.setNeutralButton("خيارات أخرى") { _, _ ->
+                AlertDialog.Builder(requireContext())
+                    .setTitle("إجراء على الجهاز")
+                    .setItems(arrayOf("تصفير رصيد هذا الجهاز فقط", "حذف الجهاز من السجل")) { _, which ->
+                        if (which == 0) {
+                            db.resetSingleDeviceUsage(item.id)
+                            Toast.makeText(requireContext(), "تم تصفير رصيد الجهاز", Toast.LENGTH_SHORT).show()
+                        } else {
+                            db.deleteDevice(item.id)
+                            Toast.makeText(requireContext(), "تم حذف الجهاز من السجل", Toast.LENGTH_SHORT).show()
+                        }
+                        refreshUi()
+                    }
+                    .show()
             }
         }
 

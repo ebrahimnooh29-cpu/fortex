@@ -4,14 +4,14 @@
     android:layout_height="match_parent"
     android:background="@color/bg_dark"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:padding="12dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_card_accent"
         android:orientation="vertical"
-        android:padding="16dp">
+        android:padding="14dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -23,9 +23,9 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="حارس فورتكس v2.0"
+                android:text="حارس فورتكس v2.1"
                 android:textColor="@color/text_primary"
-                android:textSize="17sp"
+                android:textSize="16sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -34,22 +34,42 @@
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_pill_offline"
                 android:paddingHorizontal="10dp"
-                android:paddingVertical="4dp"
+                android:paddingVertical="3dp"
                 android:text="متوقف"
                 android:textColor="@color/text_secondary"
-                android:textSize="12sp"
+                android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/tvTotalUsage"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:text="0 B"
-            android:textColor="@color/accent_emerald"
-            android:textSize="30sp"
-            android:textStyle="bold" />
+            android:layout_marginTop="8dp"
+            android:gravity="bottom"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvTotalUsage"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="0 B"
+                android:textColor="@color/accent_emerald"
+                android:textSize="28sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvOnlineCountBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_pill_online"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="3dp"
+                android:text="متصلون: 0"
+                android:textColor="@color/accent_emerald"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/tvSubMetrics"
@@ -58,14 +78,14 @@
             android:layout_marginTop="4dp"
             android:text="المودم العام: -- | تصفير تم إنقاذه: 0 | قفزات مرفوضة: 0"
             android:textColor="@color/text_secondary"
-            android:textSize="12sp" />
+            android:textSize="11sp" />
 
         <ProgressBar
             android:id="@+id/progressQuota"
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
-            android:layout_height="8dp"
-            android:layout_marginTop="10dp"
+            android:layout_height="7dp"
+            android:layout_marginTop="8dp"
             android:max="100"
             android:progress="0"
             android:progressTint="@color/accent_cyan" />
@@ -74,7 +94,7 @@
             android:id="@+id/tvQuotaInfo"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="3dp"
             android:text="اضبط حجم وسعر الباقة في الإعدادات لحساب التكلفة العادلة لكل صديق تلقائياً."
             android:textColor="@color/text_muted"
             android:textSize="11sp" />
@@ -82,77 +102,123 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="10dp"
             android:orientation="horizontal">
 
             <Button
                 android:id="@+id/btnToggleService"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="40dp"
                 android:layout_weight="1.2"
                 android:backgroundTint="@color/accent_emerald"
                 android:text="تشغيل الحارس"
                 android:textColor="#04130D"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
             <Button
                 android:id="@+id/btnSyncNow"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="6dp"
                 android:layout_weight="1"
                 android:backgroundTint="@color/surface_elevated"
                 android:text="فحص الآن"
-                android:textColor="@color/text_primary" />
+                android:textColor="@color/text_primary"
+                android:textSize="12sp" />
 
             <Button
                 android:id="@+id/btnShareReport"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
+                android:layout_height="40dp"
+                android:layout_marginStart="6dp"
+                android:layout_weight="0.9"
                 android:backgroundTint="@color/surface_elevated"
                 android:text="تقرير"
-                android:textColor="@color/accent_cyan" />
+                android:textColor="@color/accent_cyan"
+                android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:layout_marginBottom="8dp"
+        android:layout_marginTop="10dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <Button
             android:id="@+id/btnModePersons"
             android:layout_width="0dp"
-            android:layout_height="40dp"
+            android:layout_height="38dp"
             android:layout_weight="1"
             android:backgroundTint="@color/accent_cyan"
             android:text="حسب الأشخاص"
             android:textColor="#041317"
-            android:textSize="13sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
 
         <Button
             android:id="@+id/btnModeDevices"
             android:layout_width="0dp"
-            android:layout_height="40dp"
-            android:layout_marginStart="8dp"
+            android:layout_height="38dp"
+            android:layout_marginStart="6dp"
             android:layout_weight="1"
             android:backgroundTint="@color/surface_elevated"
             android:text="حسب الأجهزة (MAC)"
             android:textColor="@color/text_primary"
-            android:textSize="13sp" />
+            android:textSize="12sp" />
     </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/btnSortMode"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_weight="1.3"
+            android:backgroundTint="@color/surface_card"
+            android:text="فرز: الأكثر استهلاكاً ▾"
+            android:textColor="@color/accent_amber"
+            android:textSize="11sp" />
+
+        <Button
+            android:id="@+id/btnFilterOnline"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="6dp"
+            android:layout_weight="0.9"
+            android:backgroundTint="@color/surface_card"
+            android:text="عرض: الكل"
+            android:textColor="@color/text_primary"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <EditText
+        android:id="@+id/etSearchDevice"
+        android:layout_width="match_parent"
+        android:layout_height="38dp"
+        android:layout_marginTop="6dp"
+        android:background="@drawable/bg_card"
+        android:hint="بحث بالاسم أو MAC أو IP..."
+        android:inputType="text"
+        android:maxLines="1"
+        android:paddingHorizontal="12dp"
+        android:textColor="@color/text_primary"
+        android:textColorHint="@color/text_muted"
+        android:textSize="12sp" />
 
     <TextView
         android:id="@+id/tvLastPollStatus"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="6dp"
+        android:layout_marginTop="5dp"
+        android:layout_marginBottom="5dp"
         android:text="آخر تحديث: بانتظار الاتصال بالمودم"
         android:textColor="@color/text_muted"
         android:textSize="11sp" />
@@ -161,12 +227,12 @@
         android:id="@+id/tvEmptyState"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
+        android:layout_marginTop="20dp"
         android:gravity="center"
-        android:padding="16dp"
-        android:text="لا توجد أجهزة مسجلة بعد.\nافتح تبويب (المتصفح الذكي) وسجّل الدخول إلى المودم ثم افتح صفحة حد بيانات المستخدم، وسيبدأ الحارس بالعمل تلقائياً."
+        android:padding="14dp"
+        android:text="لا توجد أجهزة مطابقة حالياً.\nافتح تبويب (المتصفح الذكي) وسجّل الدخول إلى المودم ثم افتح صفحة حد بيانات المستخدم، وسيبدأ الحارس بالعمل تلقائياً."
         android:textColor="@color/text_secondary"
-        android:textSize="14sp"
+        android:textSize="13sp"
         android:visibility="gone" />
 
     <androidx.recyclerview.widget.RecyclerView

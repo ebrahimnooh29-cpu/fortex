@@ -29,7 +29,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="اتصال المودم"
+                android:text="اتصال المودم والدخول التلقائي"
                 android:textColor="@color/accent_cyan"
                 android:textStyle="bold" />
 
@@ -54,11 +54,21 @@
                 android:textColorHint="@color/text_muted" />
 
             <EditText
+                android:id="@+id/etUsagePageUrl"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:hint="رابط صفحة الاستهلاك في المتصفح (اختياري للانتقال التلقائي)"
+                android:inputType="textUri"
+                android:textColor="@color/text_primary"
+                android:textColorHint="@color/text_muted" />
+
+            <EditText
                 android:id="@+id/etModemUser"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:hint="اسم مستخدم المودم (اختياري - غالباً admin)"
+                android:hint="اسم مستخدم المودم (غالباً admin)"
                 android:inputType="text"
                 android:textColor="@color/text_primary"
                 android:textColorHint="@color/text_muted" />
@@ -68,17 +78,27 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:hint="كلمة مرور المودم (اختياري)"
+                android:hint="كلمة مرور المودم (تُستخدم للدخول التلقائي)"
                 android:inputType="textPassword"
                 android:textColor="@color/text_primary"
                 android:textColorHint="@color/text_muted" />
+
+            <CheckBox
+                android:id="@+id/cbAutoLogin"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:checked="true"
+                android:text="تفعيل الدخول التلقائي في المتصفح الذكي"
+                android:textColor="@color/text_primary"
+                android:textSize="13sp" />
 
             <EditText
                 android:id="@+id/etIntervalSec"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:hint="فاصل الفحص بالثواني (الموصى به: 15)"
+                android:hint="فاصل الفحص بالثواني (مثال: 30 أو 60)"
                 android:inputType="number"
                 android:textColor="@color/text_primary"
                 android:textColorHint="@color/text_muted" />

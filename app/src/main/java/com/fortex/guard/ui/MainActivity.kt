@@ -13,10 +13,11 @@ import com.google.android.material.bottomnavigation.BottomNavigationView
 
 class MainActivity : AppCompatActivity() {
 
-    private val dashboardFragment = DashboardFragment()
-    private val browserFragment = BrowserFragment()
-    private val auditFragment = AuditFragment()
-    private val settingsFragment = SettingsFragment()
+    private lateinit var dashboardFragment: DashboardFragment
+    private lateinit var browserFragment: BrowserFragment
+    private lateinit var auditFragment: AuditFragment
+    private lateinit var settingsFragment: SettingsFragment
+    private var activeFragment: Fragment? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -24,26 +25,46 @@ class MainActivity : AppCompatActivity() {
 
         requestNotificationPermissionIfNeeded()
 
+        if (savedInstanceState == null) {
+            dashboardFragment = DashboardFragment()
+            browserFragment = BrowserFragment()
+            auditFragment = AuditFragment()
+            settingsFragment = SettingsFragment()
+
+            supportFragmentManager.beginTransaction()
+                .add(R.id.fragmentContainer, settingsFragment, "settings").hide(settingsFragment)
+                .add(R.id.fragmentContainer, auditFragment, "audit").hide(auditFragment)
+                .add(R.id.fragmentContainer, browserFragment, "browser").hide(browserFragment)
+                .add(R.id.fragmentContainer, dashboardFragment, "dashboard")
+                .commit()
+            activeFragment = dashboardFragment
+        } else {
+            dashboardFragment = supportFragmentManager.findFragmentByTag("dashboard") as? DashboardFragment ?: DashboardFragment()
+            browserFragment = supportFragmentManager.findFragmentByTag("browser") as? BrowserFragment ?: BrowserFragment()
+            auditFragment = supportFragmentManager.findFragmentByTag("audit") as? AuditFragment ?: AuditFragment()
+            settingsFragment = supportFragmentManager.findFragmentByTag("settings") as? SettingsFragment ?: SettingsFragment()
+            activeFragment = listOf(dashboardFragment, browserFragment, auditFragment, settingsFragment).firstOrNull { !it.isHidden } ?: dashboardFragment
+        }
+
         val bottomNav = findViewById<BottomNavigationView>(R.id.bottomNav)
         bottomNav.setOnItemSelectedListener { item ->
             when (item.itemId) {
-                R.id.nav_dashboard -> showFragment(dashboardFragment)
-                R.id.nav_browser -> showFragment(browserFragment)
-                R.id.nav_audit -> showFragment(auditFragment)
-                R.id.nav_settings -> showFragment(settingsFragment)
+                R.id.nav_dashboard -> switchFragment(dashboardFragment)
+                R.id.nav_browser -> switchFragment(browserFragment)
+                R.id.nav_audit -> switchFragment(auditFragment)
+                R.id.nav_settings -> switchFragment(settingsFragment)
                 else -> false
             }
         }
-
-        if (savedInstanceState == null) {
-            showFragment(dashboardFragment)
-        }
     }
 
-    private fun showFragment(fragment: Fragment): Boolean {
-        supportFragmentManager.beginTransaction()
-            .replace(R.id.fragmentContainer, fragment)
-            .commit()
+    private fun switchFragment(target: Fragment): Boolean {
+        val current = activeFragment
+        if (current === target) return true
+        val tx = supportFragmentManager.beginTransaction()
+        if (current != null) tx.hide(current)
+        tx.show(target).commit()
+        activeFragment = target
         return true
     }
 

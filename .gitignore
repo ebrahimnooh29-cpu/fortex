@@ -9,3 +9,5 @@
 .externalNativeBuild
 .cxx
 release-output/
+*.jks
+*.keystore

@@ -14,15 +14,12 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Setup Gradle 8.5
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.5'
@@ -33,11 +30,11 @@ jobs:
       - name: Rename APK
         run: |
           mkdir -p release-output
-          cp app/build/outputs/apk/debug/app-debug.apk release-output/FortexGuard-v1.0.apk
+          cp app/build/outputs/apk/debug/app-debug.apk release-output/FortexGuard-v2.0.apk
 
       - name: Upload FortexGuard APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: FortexGuard-APK
-          path: release-output/FortexGuard-v1.0.apk
+          path: release-output/FortexGuard-v2.0.apk
           retention-days: 30

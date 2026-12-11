@@ -63,6 +63,6 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
         android:backgroundTint="@color/surface_elevated"
-        android:text="عرض آخر استجابة خام من المودم (للتشخيص)"
+        android:text="عرض ونسخ آخر استجابة خام من المودم (للتشخيص)"
         android:textColor="@color/accent_cyan" />
 </LinearLayout>

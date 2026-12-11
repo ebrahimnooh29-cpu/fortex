@@ -38,7 +38,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:hint="عنوان المودم (الافتراضي: http://192.168.8.1)"
+                android:hint="عنوان المودم (http://mobile.router أو http://192.168.8.1)"
                 android:inputType="textUri"
                 android:textColor="@color/text_primary"
                 android:textColorHint="@color/text_muted" />
@@ -48,7 +48,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:hint="رابط API مخصص (اتركه فارغاً للاكتشاف التلقائي)"
+                android:hint="رابط API مخصص (فارغ = الاكتشاف الذكي لفورتكس)"
                 android:inputType="textUri"
                 android:textColor="@color/text_primary"
                 android:textColorHint="@color/text_muted" />
@@ -68,7 +68,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:hint="كلمة مرور المودم (اختياري للدخول التلقائي)"
+                android:hint="كلمة مرور المودم (اختياري)"
                 android:inputType="textPassword"
                 android:textColor="@color/text_primary"
                 android:textColorHint="@color/text_muted" />
@@ -88,7 +88,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:hint="الحد الأقصى للسرعة المنطقية MB/s لرفض القفزات الوهمية (50)"
+                android:hint="الحد الأقصى للسرعة المنطقية MB/s لرفض القفزات (50)"
                 android:inputType="number"
                 android:textColor="@color/text_primary"
                 android:textColorHint="@color/text_muted" />
@@ -180,8 +180,17 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:backgroundTint="@color/surface_elevated"
-                android:text="نسخ احتياطي كامل للبيانات (نسخ JSON)"
+                android:text="تصدير نسخة احتياطية (نسخ JSON)"
                 android:textColor="@color/accent_cyan" />
+
+            <Button
+                android:id="@+id/btnImportBackup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:backgroundTint="@color/surface_elevated"
+                android:text="استرجاع نسخة احتياطية (لصق JSON)"
+                android:textColor="@color/accent_emerald" />
 
             <Button
                 android:id="@+id/btnResetNewCycle"

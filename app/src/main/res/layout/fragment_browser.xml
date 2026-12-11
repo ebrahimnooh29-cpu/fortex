@@ -23,7 +23,7 @@
                 android:layout_height="40dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_card"
-                android:hint="http://192.168.8.1"
+                android:hint="http://mobile.router"
                 android:inputType="textUri"
                 android:paddingHorizontal="10dp"
                 android:text="http://192.168.8.1"
@@ -39,6 +39,16 @@
                 android:text="فتح"
                 android:textColor="#041317"
                 android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnBrowserReload"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:layout_marginStart="4dp"
+                android:backgroundTint="@color/surface_elevated"
+                android:text="↻"
+                android:textColor="@color/text_primary"
+                android:textSize="16sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -53,7 +63,7 @@
                 android:layout_height="38dp"
                 android:layout_weight="1"
                 android:backgroundTint="@color/accent_emerald"
-                android:text="قراءة الصفحة"
+                android:text="قراءة الجدول"
                 android:textColor="#04130D"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -65,7 +75,7 @@
                 android:layout_marginStart="5dp"
                 android:layout_weight="1"
                 android:backgroundTint="@color/surface_elevated"
-                android:text="قراءة تلقائية: إيقاف"
+                android:text="تلقائي: إيقاف"
                 android:textColor="@color/accent_cyan"
                 android:textSize="11sp" />
 
@@ -86,7 +96,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="سجّل دخولك لمودم فورتكس وافتح صفحة الأجهزة؛ يتم حفظ الجلسة والتقاط رابط البيانات تلقائياً."
+            android:text="سجّل دخولك وافتح صفحة (حد بيانات المستخدم)؛ سيتم حفظ الجلسة واعتماد رابط فورتكس تلقائياً دون خلط الحصة بالاستخدام."
             android:textColor="@color/text_secondary"
             android:textSize="11sp" />
     </LinearLayout>

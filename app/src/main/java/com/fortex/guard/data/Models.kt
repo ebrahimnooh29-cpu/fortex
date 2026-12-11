@@ -8,7 +8,16 @@ data class RawDeviceSample(
     val rxBytes: Long,
     val txBytes: Long,
     val totalBytes: Long,
-    val isOnline: Boolean = true
+    val hasTrafficData: Boolean = true,
+    val isApproximate: Boolean = false,
+    val isOnline: Boolean? = null
+)
+
+data class PresenceSample(
+    val key: String,
+    val mac: String,
+    val ip: String,
+    val hostName: String
 )
 
 data class ParsedModemSnapshot(
@@ -31,7 +40,10 @@ data class TrackedDevice(
     val lastRawRx: Long,
     val lastRawTx: Long,
     val lastRawTotal: Long,
-    val pendingZeroCount: Int,
+    val hasTrafficBaseline: Boolean,
+    val lastExactTrafficAt: Long,
+    val pendingResetRaw: Long,
+    val pendingResetCount: Int,
     val resetCount: Int,
     val glitchCount: Int,
     val isOnline: Boolean,
@@ -67,7 +79,7 @@ data class GlobalCounterState(
 )
 
 data class GuardConfig(
-    val baseUrl: String = "http://192.168.8.1",
+    val baseUrl: String = "http://mobile.router",
     val customEndpoint: String = "",
     val username: String = "admin",
     val password: String = "",

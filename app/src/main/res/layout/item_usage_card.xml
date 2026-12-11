@@ -17,10 +17,13 @@
             android:id="@+id/tvItemName"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginEnd="12dp"
             android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
             android:text="اسم الصديق"
             android:textColor="@color/text_primary"
-            android:textSize="16sp"
+            android:textSize="15sp"
             android:textStyle="bold" />
 
         <TextView
@@ -37,7 +40,7 @@
         android:id="@+id/tvItemSubtitle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
+        android:layout_marginTop="5dp"
         android:text="MAC: AA:BB:CC:DD:EE:FF | IP: 192.168.8.101"
         android:textColor="@color/text_secondary"
         android:textSize="12sp" />
@@ -63,8 +66,9 @@
             android:id="@+id/tvItemDetails"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
             android:layout_weight="1"
-            android:text="تنزيل: 1.2 GB | رفع: 250 MB | النسبة: 35%"
+            android:text="عداد المودم: 1.45 GB | النسبة: 35%"
             android:textColor="@color/text_muted"
             android:textSize="11sp" />
 

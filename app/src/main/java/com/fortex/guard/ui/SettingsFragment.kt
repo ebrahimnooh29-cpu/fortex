@@ -56,7 +56,7 @@ class SettingsFragment : Fragment() {
 
         view.findViewById<Button>(R.id.btnSaveSettings).setOnClickListener {
             val updated = db.getConfig().copy(
-                baseUrl = etBaseUrl.text.toString().trim().ifEmpty { "http://192.168.8.1" },
+                baseUrl = etBaseUrl.text.toString().trim().ifEmpty { "http://mobile.router" },
                 customEndpoint = etCustomEndpoint.text.toString().trim(),
                 username = etModemUser.text.toString().trim(),
                 password = etModemPass.text.toString(),
@@ -86,6 +86,27 @@ class SettingsFragment : Fragment() {
             val cm = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("FortexGuardBackup", json))
             Toast.makeText(requireContext(), "تم نسخ النسخة الاحتياطية (JSON) إلى الحافظة!", Toast.LENGTH_LONG).show()
+        }
+
+        view.findViewById<Button>(R.id.btnImportBackup).setOnClickListener {
+            val input = EditText(requireContext()).apply {
+                hint = "الصق نص النسخة الاحتياطية (JSON) هنا"
+                minLines = 4
+            }
+            AlertDialog.Builder(requireContext())
+                .setTitle("استرجاع نسخة احتياطية")
+                .setView(input)
+                .setPositiveButton("استرجاع") { _, _ ->
+                    try {
+                        val count = db.importBackupJson(input.text.toString().trim())
+                        requireContext().sendBroadcast(Intent(MonitorService.ACTION_DATA_UPDATED).setPackage(requireContext().packageName))
+                        Toast.makeText(requireContext(), "تم استرجاع بيانات $count جهاز بنجاح!", Toast.LENGTH_LONG).show()
+                    } catch (_: Exception) {
+                        Toast.makeText(requireContext(), "نص JSON غير صالح!", Toast.LENGTH_LONG).show()
+                    }
+                }
+                .setNegativeButton("إلغاء", null)
+                .show()
         }
 
         view.findViewById<Button>(R.id.btnResetNewCycle).setOnClickListener {

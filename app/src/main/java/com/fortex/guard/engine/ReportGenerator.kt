@@ -48,7 +48,7 @@ object ReportGenerator {
         }
 
         sb.append("━━━━━━━━━━━━━━━\n")
-        sb.append("تم التوليد بدقة عبر تطبيق *حارس فورتكس*")
+        sb.append("تم التوليد بدقة عبر تطبيق *حارس فورتكس v2.0*")
         return sb.toString()
     }
 }

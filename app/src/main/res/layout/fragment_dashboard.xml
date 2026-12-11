@@ -23,7 +23,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="حارس فورتكس | 192.168.8.1"
+                android:text="حارس فورتكس v2.0"
                 android:textColor="@color/text_primary"
                 android:textSize="17sp"
                 android:textStyle="bold" />
@@ -46,7 +46,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:text="0.00 MB"
+            android:text="0 B"
             android:textColor="@color/accent_emerald"
             android:textSize="30sp"
             android:textStyle="bold" />
@@ -75,7 +75,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="الباقة غير محددة (يمكنك ضبطها من الإعدادات لحساب نصيب كل شخص)"
+            android:text="اضبط حجم وسعر الباقة في الإعدادات لحساب التكلفة العادلة لكل صديق تلقائياً."
             android:textColor="@color/text_muted"
             android:textSize="11sp" />
 
@@ -153,7 +153,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginBottom="6dp"
-        android:text="آخر تحديث: بانتظار الاتصال بـ 192.168.8.1"
+        android:text="آخر تحديث: بانتظار الاتصال بالمودم"
         android:textColor="@color/text_muted"
         android:textSize="11sp" />
 
@@ -164,7 +164,7 @@
         android:layout_marginTop="24dp"
         android:gravity="center"
         android:padding="16dp"
-        android:text="لا توجد أجهزة مسجلة بعد.\nاتصل بشبكة فورتكس واضغط (تشغيل الحارس)، أو افتح تبويب (المتصفح الذكي) لتسجيل الدخول إلى 192.168.8.1 مرة واحدة."
+        android:text="لا توجد أجهزة مسجلة بعد.\nافتح تبويب (المتصفح الذكي) وسجّل الدخول إلى المودم ثم افتح صفحة حد بيانات المستخدم، وسيبدأ الحارس بالعمل تلقائياً."
         android:textColor="@color/text_secondary"
         android:textSize="14sp"
         android:visibility="gone" />

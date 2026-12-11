@@ -7,11 +7,20 @@ import com.fortex.guard.data.TrackedDevice
 import com.fortex.guard.ui.FormatUtils
 import kotlin.math.max
 
+/**
+ * المحرك الإحصائي المطور (الإصدار 2.0):
+ * 1. يفصل تماماً بين بيانات الاستهلاك وبيانات الاتصال (لا يقبل قراءات صفرية من قوائم الاتصال فقط).
+ * 2. يعالج التأسيس الأولي (hasTrafficBaseline) فلا يرفض الاستهلاك القائم مسبقاً كـ "قفزة وهمية".
+ * 3. يحمي من اختلاف التقريب بين DOM المقرب (1.39Gb) والبايتات الدقيقة من API (يمنع التصفير الكاذب).
+ * 4. يطبق تأكيداً ثنائياً (2-Poll Confirmation) على أي هبوط أو تصفير قبل اعتماده، مما يمنع الازدواج نهائياً.
+ * 5. يرفض القفزات الوهمية التي تتجاوز السقف الفيزيائي للسرعة.
+ */
 class AccuracyEngine(private val db: GuardDatabase) {
 
     companion object {
-        private const val MIN_SPIKE_FLOOR_BYTES = 150L * 1024L * 1024L
-        private const val ROUNDING_NOISE_TOLERANCE = 512L * 1024L
+        private const val MIN_SPIKE_FLOOR_BYTES = 200L * 1024L * 1024L      // 200 MB floor
+        private const val APPROX_JITTER_FLOOR_BYTES = 16L * 1024L * 1024L   // 16 MB (~0.015 GB rounding tolerance)
+        private const val EXACT_SOURCE_PRIORITY_WINDOW_MS = 90_000L         // Prefer exact API over rounded DOM for 90s
     }
 
     @Synchronized
@@ -20,15 +29,11 @@ class AccuracyEngine(private val db: GuardDatabase) {
         val cfg = db.getConfig()
         val maxSpeedBytesPerSec = cfg.maxSpeedMBps.toLong() * 1024L * 1024L
 
-        val presentKeys = mutableSetOf<String>()
-
+        var processedCount = 0
         for (sample in snapshot.devices) {
-            presentKeys.add(sample.key)
+            if (!sample.hasTrafficData) continue
             processSingleDevice(sample, now, maxSpeedBytesPerSec)
-        }
-
-        if (presentKeys.isNotEmpty()) {
-            db.markAbsentDevicesOffline(presentKeys)
+            processedCount++
         }
 
         val gTotal = snapshot.globalTotalBytes ?: run {
@@ -40,18 +45,16 @@ class AccuracyEngine(private val db: GuardDatabase) {
             processGlobalCounter(gTotal, now, maxSpeedBytesPerSec)
         }
 
-        return presentKeys.size
+        return processedCount
     }
 
     private fun processSingleDevice(sample: RawDeviceSample, now: Long, maxSpeedBps: Long) {
         val normTotal = if (sample.totalBytes > 0L) sample.totalBytes else (sample.rxBytes + sample.txBytes)
         val existing = db.getDevice(sample.key)
 
+        // Brand-new device discovered directly from a traffic source
         if (existing == null) {
-            val defaultName = when {
-                sample.hostName.isNotBlank() && sample.hostName != "-" -> sample.hostName
-                else -> sample.key
-            }
+            val defaultName = pickBestDisplayName(sample.hostName, sample.key)
             val newDev = TrackedDevice(
                 deviceKey = sample.key,
                 mac = sample.mac,
@@ -64,19 +67,55 @@ class AccuracyEngine(private val db: GuardDatabase) {
                 lastRawRx = sample.rxBytes,
                 lastRawTx = sample.txBytes,
                 lastRawTotal = normTotal,
-                pendingZeroCount = 0,
+                hasTrafficBaseline = true,
+                lastExactTrafficAt = if (!sample.isApproximate) now else 0L,
+                pendingResetRaw = 0L,
+                pendingResetCount = 0,
                 resetCount = 0,
                 glitchCount = 0,
-                isOnline = sample.isOnline,
+                isOnline = sample.isOnline ?: false,
                 lastSeenAt = now,
                 lastPollAt = now
             )
             db.upsertDevice(newDev)
-            db.addAuditLog("INFO", sample.key, "تم اكتشاف جهاز جديد ($defaultName) برصيد أولي ${FormatUtils.formatBytes(normTotal)}")
+            db.addAuditLog("INFO", defaultName, "تأسيس جهاز جديد برصيد أولي من المودم: ${FormatUtils.formatBytes(normTotal)}")
             return
         }
 
-        val dtSec = max(1L, (now - existing.lastPollAt) / 1000L)
+        // If an approximate DOM scrape arrives while exact JSON API is actively working, skip it to prevent rounding jitter!
+        if (sample.isApproximate && existing.lastExactTrafficAt > 0L && (now - existing.lastExactTrafficAt) < EXACT_SOURCE_PRIORITY_WINDOW_MS) {
+            return
+        }
+
+        // First real traffic reading for a device that was previously created ONLY by presence list (get_conn_clients_info)
+        if (!existing.hasTrafficBaseline) {
+            val betterHost = pickBetterHost(sample.hostName, existing.hostName)
+            val betterPerson = if (existing.personName == existing.deviceKey) pickBestDisplayName(betterHost, existing.deviceKey) else existing.personName
+            val baselined = existing.copy(
+                mac = sample.mac.ifBlank { existing.mac },
+                lastIp = sample.ip.ifBlank { existing.lastIp },
+                hostName = betterHost,
+                personName = betterPerson,
+                accRxBytes = existing.accRxBytes + sample.rxBytes,
+                accTxBytes = existing.accTxBytes + sample.txBytes,
+                accTotalBytes = existing.accTotalBytes + normTotal,
+                lastRawRx = sample.rxBytes,
+                lastRawTx = sample.txBytes,
+                lastRawTotal = normTotal,
+                hasTrafficBaseline = true,
+                lastExactTrafficAt = if (!sample.isApproximate) now else existing.lastExactTrafficAt,
+                pendingResetRaw = 0L,
+                pendingResetCount = 0,
+                isOnline = sample.isOnline ?: existing.isOnline,
+                lastSeenAt = now,
+                lastPollAt = now
+            )
+            db.upsertDevice(baselined)
+            db.addAuditLog("INFO", betterPerson, "تثبيت خط الأساس لأول قراءة استهلاك: ${FormatUtils.formatBytes(normTotal)}")
+            return
+        }
+
+        val dtSec = max(1L, if (existing.lastPollAt > 0L) (now - existing.lastPollAt) / 1000L else 15L)
         val maxPlausibleDelta = max(MIN_SPIKE_FLOOR_BYTES, dtSec * maxSpeedBps)
 
         var accRx = existing.accRxBytes
@@ -85,52 +124,29 @@ class AccuracyEngine(private val db: GuardDatabase) {
         var lastRawRx = existing.lastRawRx
         var lastRawTx = existing.lastRawTx
         var lastRawTotal = existing.lastRawTotal
-        var pendingZero = existing.pendingZeroCount
+        var pendingResetRaw = existing.pendingResetRaw
+        var pendingResetCount = existing.pendingResetCount
         var resetCount = existing.resetCount
         var glitchCount = existing.glitchCount
 
-        // Case 1: Transient Zero Protection (prevents double-counting on temporary 0 glitches)
-        if (normTotal == 0L && lastRawTotal > 0L) {
-            pendingZero += 1
-            if (pendingZero < 2) {
-                db.addAuditLog(
-                    "INFO",
-                    existing.personName,
-                    "قراءة صفرية مفاجئة (السابق ${FormatUtils.formatBytes(lastRawTotal)}) - بانتظار الفحص التالي لمنع الازدواج."
-                )
-            } else {
-                resetCount += 1
-                lastRawRx = 0L
-                lastRawTx = 0L
-                lastRawTotal = 0L
-                pendingZero = 0
-                db.addAuditLog(
-                    "RESET",
-                    existing.personName,
-                    "تم تأكيد تصفير المودم لعداد الجهاز — تم حفظ الرصيد التراكمي (${FormatUtils.formatBytes(accTotal)}) بنجاح."
-                )
-            }
-        }
-        // Case 2: Normal Monotonic Increase
-        else if (normTotal >= lastRawTotal) {
-            pendingZero = 0
-            val deltaTotal = normTotal - lastRawTotal
+        // Case A: Monotonic increase or unchanged (normTotal >= lastRawTotal)
+        if (normTotal >= lastRawTotal) {
+            // If we had a pending drop, it was a false transient dip — cancel it cleanly!
+            pendingResetCount = 0
+            pendingResetRaw = 0L
 
+            val deltaTotal = normTotal - lastRawTotal
             if (deltaTotal > maxPlausibleDelta) {
                 glitchCount += 1
                 db.addAuditLog(
                     "GLITCH",
                     existing.personName,
-                    "تم رفض قفزة وهمية من المودم قدرها ${FormatUtils.formatBytes(deltaTotal)} خلال ${dtSec}ث!"
+                    "رفض قفزة وهمية قدرها ${FormatUtils.formatBytes(deltaTotal)} خلال ${dtSec}ث (السابق: ${FormatUtils.formatBytes(lastRawTotal)})."
                 )
-            } else {
+            } else if (deltaTotal > 0L) {
                 val hasSplit = (sample.rxBytes > 0L || sample.txBytes > 0L)
-                val deltaRx = if (hasSplit) {
-                    if (sample.rxBytes >= lastRawRx) sample.rxBytes - lastRawRx else sample.rxBytes
-                } else 0L
-                val deltaTx = if (hasSplit) {
-                    if (sample.txBytes >= lastRawTx) sample.txBytes - lastRawTx else sample.txBytes
-                } else 0L
+                val deltaRx = if (hasSplit && sample.rxBytes >= lastRawRx) sample.rxBytes - lastRawRx else 0L
+                val deltaTx = if (hasSplit && sample.txBytes >= lastRawTx) sample.txBytes - lastRawTx else 0L
 
                 accRx += deltaRx
                 accTx += deltaTx
@@ -140,55 +156,104 @@ class AccuracyEngine(private val db: GuardDatabase) {
                 lastRawTotal = normTotal
             }
         }
-        // Case 3: Mid-interval modem reset (0 < normTotal < lastRawTotal)
+        // Case B: Reading dropped below previous raw counter (normTotal < lastRawTotal)
         else {
             val drop = lastRawTotal - normTotal
-            if (drop <= ROUNDING_NOISE_TOLERANCE && normTotal > 5L * 1024L * 1024L) {
-                pendingZero = 0
+            // Guard against Mb/Gb rounding jitter (e.g., 1.39 GB rounded vs exact bytes)
+            val jitterTolerance = if (sample.isApproximate) {
+                max(APPROX_JITTER_FLOOR_BYTES, (lastRawTotal * 2L) / 100L) // 2% or 16 MB for rounded DOM strings
             } else {
-                pendingZero = 0
-                if (normTotal > maxPlausibleDelta) {
-                    glitchCount += 1
+                1024L * 1024L // 1 MB tolerance for exact integer counters
+            }
+
+            if (normTotal > 0L && drop <= jitterTolerance) {
+                // Minor backward rounding jitter — ignore without resetting or adding!
+                pendingResetCount = 0
+                pendingResetRaw = 0L
+            } else {
+                // Significant drop (either to 0 or genuine mid-interval counter reset)
+                // Require 2 consecutive low readings before confirming reset to eliminate transient double-counting!
+                pendingResetCount += 1
+                if (pendingResetCount < 2) {
+                    pendingResetRaw = normTotal
                     db.addAuditLog(
-                        "GLITCH",
+                        "INFO",
                         existing.personName,
-                        "رفض قراءة شاذة بعد تصفير (${FormatUtils.formatBytes(normTotal)})."
+                        "انخفاض مؤقت للعداد (${FormatUtils.formatBytes(lastRawTotal)} ← ${FormatUtils.formatBytes(normTotal)}) — بانتظار الفحص التالي للتأكيد ومنع الازدواج."
                     )
                 } else {
-                    resetCount += 1
-                    accRx += sample.rxBytes
-                    accTx += sample.txBytes
-                    accTotal += normTotal
-                    db.addAuditLog(
-                        "RESET",
-                        existing.personName,
-                        "إنقاذ تصفير! هبط عداد المودم من ${FormatUtils.formatBytes(lastRawTotal)} إلى ${FormatUtils.formatBytes(normTotal)}. التراكمي المحفوظ: ${FormatUtils.formatBytes(accTotal)}"
-                    )
-                    lastRawRx = sample.rxBytes
-                    lastRawTx = sample.txBytes
-                    lastRawTotal = normTotal
+                    // Confirmed genuine modem counter reset!
+                    if (normTotal > maxPlausibleDelta) {
+                        glitchCount += 1
+                        pendingResetCount = 0
+                        pendingResetRaw = 0L
+                        db.addAuditLog(
+                            "GLITCH",
+                            existing.personName,
+                            "رفض قراءة شاذة بعد تأكيد التصفير (${FormatUtils.formatBytes(normTotal)})."
+                        )
+                    } else {
+                        resetCount += 1
+                        accRx += sample.rxBytes
+                        accTx += sample.txBytes
+                        accTotal += normTotal
+                        db.addAuditLog(
+                            "RESET",
+                            existing.personName,
+                            "تم تأكيد تصفير المودم (${FormatUtils.formatBytes(lastRawTotal)} ← ${FormatUtils.formatBytes(normTotal)}) — حُفظ الرصيد التراكمي: ${FormatUtils.formatBytes(accTotal)}"
+                        )
+                        lastRawRx = sample.rxBytes
+                        lastRawTx = sample.txBytes
+                        lastRawTotal = normTotal
+                        pendingResetCount = 0
+                        pendingResetRaw = 0L
+                    }
                 }
             }
         }
 
+        val betterHost = pickBetterHost(sample.hostName, existing.hostName)
+        val betterPerson = if (existing.personName == existing.deviceKey) pickBestDisplayName(betterHost, existing.deviceKey) else existing.personName
+
         val updated = existing.copy(
             mac = sample.mac.ifBlank { existing.mac },
             lastIp = sample.ip.ifBlank { existing.lastIp },
-            hostName = sample.hostName.ifBlank { existing.hostName },
+            hostName = betterHost,
+            personName = betterPerson,
             accRxBytes = accRx,
             accTxBytes = accTx,
             accTotalBytes = accTotal,
             lastRawRx = lastRawRx,
             lastRawTx = lastRawTx,
             lastRawTotal = lastRawTotal,
-            pendingZeroCount = pendingZero,
+            hasTrafficBaseline = true,
+            lastExactTrafficAt = if (!sample.isApproximate) now else existing.lastExactTrafficAt,
+            pendingResetRaw = pendingResetRaw,
+            pendingResetCount = pendingResetCount,
             resetCount = resetCount,
             glitchCount = glitchCount,
-            isOnline = sample.isOnline,
+            isOnline = sample.isOnline ?: existing.isOnline,
             lastSeenAt = now,
             lastPollAt = now
         )
         db.upsertDevice(updated)
+    }
+
+    private fun pickBetterHost(candidate: String, existing: String): String {
+        val c = candidate.trim()
+        if (c.isBlank() || c == "-" || c.equals("UNKNOWN", true) || c == "متاح" || c == "غير" || c.contains("{")) {
+            return existing
+        }
+        return c
+    }
+
+    private fun pickBestDisplayName(hostName: String, key: String): String {
+        val c = hostName.trim()
+        return if (c.isBlank() || c == "-" || c.equals("UNKNOWN", true) || c == "متاح" || c == "غير" || c.contains("{")) {
+            key
+        } else {
+            c
+        }
     }
 
     private fun processGlobalCounter(rawGlobal: Long, now: Long, maxSpeedBps: Long) {
@@ -212,14 +277,7 @@ class AccuracyEngine(private val db: GuardDatabase) {
         var pendingZero = state.pendingZeroCount
         var resets = state.resetCount
 
-        if (rawGlobal == 0L && lastRaw > 0L) {
-            pendingZero += 1
-            if (pendingZero >= 2) {
-                resets += 1
-                lastRaw = 0L
-                pendingZero = 0
-            }
-        } else if (rawGlobal >= lastRaw) {
+        if (rawGlobal >= lastRaw) {
             pendingZero = 0
             val delta = rawGlobal - lastRaw
             if (delta <= maxPlausible) {
@@ -227,11 +285,12 @@ class AccuracyEngine(private val db: GuardDatabase) {
                 lastRaw = rawGlobal
             }
         } else {
-            pendingZero = 0
-            if (rawGlobal <= maxPlausible) {
+            pendingZero += 1
+            if (pendingZero >= 2 && rawGlobal <= maxPlausible) {
                 resets += 1
                 acc += rawGlobal
                 lastRaw = rawGlobal
+                pendingZero = 0
             }
         }
 

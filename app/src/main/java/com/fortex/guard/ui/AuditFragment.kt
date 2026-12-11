@@ -1,11 +1,15 @@
 package com.fortex.guard.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import com.fortex.guard.R
@@ -35,7 +39,12 @@ class AuditFragment : Fragment() {
             AlertDialog.Builder(requireContext())
                 .setTitle("آخر استجابة خام ($src)")
                 .setMessage(raw)
-                .setPositiveButton("إغلاق", null)
+                .setPositiveButton("نسخ النص") { _, _ ->
+                    val cm = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("FortexRaw", "SOURCE: $src\n$raw"))
+                    Toast.makeText(requireContext(), "تم نسخ الاستجابة الخام إلى الحافظة", Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("إغلاق", null)
                 .show()
         }
 

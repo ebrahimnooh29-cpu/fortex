@@ -11,7 +11,7 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
 
     companion object {
         private const val DB_NAME = "fortex_guard.db"
-        private const val DB_VERSION = 1
+        private const val DB_VERSION = 2
         private const val PREFS_NAME = "fortex_guard_config"
     }
 
@@ -36,6 +36,9 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
                 last_raw_rx INTEGER NOT NULL DEFAULT 0,
                 last_raw_tx INTEGER NOT NULL DEFAULT 0,
                 last_raw_total INTEGER NOT NULL DEFAULT 0,
+                has_traffic_baseline INTEGER NOT NULL DEFAULT 0,
+                last_exact_traffic_at INTEGER NOT NULL DEFAULT 0,
+                pending_reset_raw INTEGER NOT NULL DEFAULT 0,
                 pending_zero_count INTEGER NOT NULL DEFAULT 0,
                 reset_count INTEGER NOT NULL DEFAULT 0,
                 glitch_count INTEGER NOT NULL DEFAULT 0,
@@ -70,12 +73,26 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Reserved for future schema migrations without data loss
+        if (oldVersion < 2) {
+            try {
+                db.execSQL("ALTER TABLE devices ADD COLUMN has_traffic_baseline INTEGER NOT NULL DEFAULT 0")
+            } catch (_: Exception) {}
+            try {
+                db.execSQL("ALTER TABLE devices ADD COLUMN last_exact_traffic_at INTEGER NOT NULL DEFAULT 0")
+            } catch (_: Exception) {}
+            try {
+                db.execSQL("ALTER TABLE devices ADD COLUMN pending_reset_raw INTEGER NOT NULL DEFAULT 0")
+            } catch (_: Exception) {}
+            // Mark devices that already have non-zero raw values as baselined
+            try {
+                db.execSQL("UPDATE devices SET has_traffic_baseline = 1 WHERE last_raw_total > 0")
+            } catch (_: Exception) {}
+        }
     }
 
     fun getConfig(): GuardConfig {
         return GuardConfig(
-            baseUrl = prefs.getString("base_url", "http://192.168.8.1") ?: "http://192.168.8.1",
+            baseUrl = prefs.getString("base_url", "http://mobile.router") ?: "http://mobile.router",
             customEndpoint = prefs.getString("custom_endpoint", "") ?: "",
             username = prefs.getString("username", "admin") ?: "admin",
             password = prefs.getString("password", "") ?: "",
@@ -108,7 +125,7 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
     }
 
     fun saveLastRawResponse(raw: String, source: String) {
-        val trimmed = if (raw.length > 12000) raw.substring(0, 12000) + "\n...[مقتطع]" else raw
+        val trimmed = if (raw.length > 14000) raw.substring(0, 14000) + "\n...[مقتطع]" else raw
         prefs.edit()
             .putString("last_raw_response", trimmed)
             .putString("last_raw_source", source)
@@ -181,7 +198,10 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
             put("last_raw_rx", d.lastRawRx)
             put("last_raw_tx", d.lastRawTx)
             put("last_raw_total", d.lastRawTotal)
-            put("pending_zero_count", d.pendingZeroCount)
+            put("has_traffic_baseline", if (d.hasTrafficBaseline) 1 else 0)
+            put("last_exact_traffic_at", d.lastExactTrafficAt)
+            put("pending_reset_raw", d.pendingResetRaw)
+            put("pending_zero_count", d.pendingResetCount)
             put("reset_count", d.resetCount)
             put("glitch_count", d.glitchCount)
             put("is_online", if (d.isOnline) 1 else 0)
@@ -192,10 +212,71 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
     }
 
     @Synchronized
-    fun markAbsentDevicesOffline(presentKeys: Set<String>) {
-        val all = getAllDevices()
+    fun deleteDevice(deviceKey: String) {
+        writableDatabase.delete("devices", "device_key = ?", arrayOf(deviceKey))
+    }
+
+    @Synchronized
+    fun updatePresenceList(onlineSamples: List<PresenceSample>) {
+        val now = System.currentTimeMillis()
+        val presentKeys = onlineSamples.map { it.key }.toSet()
+
         writableDatabase.beginTransaction()
         try {
+            for (p in onlineSamples) {
+                val existing = getDevice(p.key)
+                if (existing == null) {
+                    val cleanName = if (p.hostName.isNotBlank() && p.hostName != "-" && !p.hostName.equals("UNKNOWN", true)) {
+                        p.hostName
+                    } else {
+                        p.key
+                    }
+                    upsertDevice(
+                        TrackedDevice(
+                            deviceKey = p.key,
+                            mac = p.mac,
+                            lastIp = p.ip,
+                            hostName = p.hostName,
+                            personName = cleanName,
+                            accRxBytes = 0L,
+                            accTxBytes = 0L,
+                            accTotalBytes = 0L,
+                            lastRawRx = 0L,
+                            lastRawTx = 0L,
+                            lastRawTotal = 0L,
+                            hasTrafficBaseline = false,
+                            lastExactTrafficAt = 0L,
+                            pendingResetRaw = 0L,
+                            pendingResetCount = 0,
+                            resetCount = 0,
+                            glitchCount = 0,
+                            isOnline = true,
+                            lastSeenAt = now,
+                            lastPollAt = 0L
+                        )
+                    )
+                } else {
+                    val betterHost = if (p.hostName.isNotBlank() && !p.hostName.equals("UNKNOWN", true)) p.hostName else existing.hostName
+                    val betterPerson = if (existing.personName == existing.deviceKey && betterHost.isNotBlank() && !betterHost.equals("UNKNOWN", true)) {
+                        betterHost
+                    } else {
+                        existing.personName
+                    }
+                    upsertDevice(
+                        existing.copy(
+                            mac = p.mac.ifBlank { existing.mac },
+                            lastIp = p.ip.ifBlank { existing.lastIp },
+                            hostName = betterHost,
+                            personName = betterPerson,
+                            isOnline = true,
+                            lastSeenAt = now
+                        )
+                    )
+                }
+            }
+
+            // Mark devices not in the connected clients list as offline
+            val all = getAllDevices()
             for (d in all) {
                 if (d.isOnline && !presentKeys.contains(d.deviceKey)) {
                     val cv = ContentValues().apply { put("is_online", 0) }
@@ -231,7 +312,8 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
                     acc_total = 0,
                     reset_count = 0,
                     glitch_count = 0,
-                    pending_zero_count = 0
+                    pending_zero_count = 0,
+                    pending_reset_raw = 0
             """.trimIndent())
             writableDatabase.execSQL("""
                 UPDATE global_counter SET
@@ -316,6 +398,7 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
     @Synchronized
     fun exportBackupJson(): String {
         val root = JSONObject()
+        root.put("version", 2)
         root.put("exported_at", System.currentTimeMillis())
         root.put("global_acc_total", getGlobalCounter().accTotalBytes)
         val arr = JSONArray()
@@ -329,12 +412,60 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
                 put("acc_rx", d.accRxBytes)
                 put("acc_tx", d.accTxBytes)
                 put("acc_total", d.accTotalBytes)
+                put("last_raw_total", d.lastRawTotal)
                 put("reset_count", d.resetCount)
                 put("glitch_count", d.glitchCount)
             })
         }
         root.put("devices", arr)
         return root.toString(2)
+    }
+
+    @Synchronized
+    fun importBackupJson(jsonText: String): Int {
+        val root = JSONObject(jsonText)
+        val arr = root.getJSONArray("devices")
+        val now = System.currentTimeMillis()
+        var count = 0
+        writableDatabase.beginTransaction()
+        try {
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val key = obj.getString("device_key").trim().uppercase()
+                if (key.isEmpty()) continue
+                val existing = getDevice(key)
+                val rawTotal = obj.optLong("last_raw_total", existing?.lastRawTotal ?: 0L)
+                val dev = TrackedDevice(
+                    deviceKey = key,
+                    mac = obj.optString("mac", key),
+                    lastIp = obj.optString("last_ip", existing?.lastIp ?: ""),
+                    hostName = obj.optString("host_name", existing?.hostName ?: ""),
+                    personName = obj.optString("person_name", key),
+                    accRxBytes = obj.optLong("acc_rx", 0L),
+                    accTxBytes = obj.optLong("acc_tx", 0L),
+                    accTotalBytes = obj.optLong("acc_total", 0L),
+                    lastRawRx = existing?.lastRawRx ?: 0L,
+                    lastRawTx = existing?.lastRawTx ?: 0L,
+                    lastRawTotal = rawTotal,
+                    hasTrafficBaseline = rawTotal > 0L || (existing?.hasTrafficBaseline ?: false),
+                    lastExactTrafficAt = existing?.lastExactTrafficAt ?: 0L,
+                    pendingResetRaw = 0L,
+                    pendingResetCount = 0,
+                    resetCount = obj.optInt("reset_count", 0),
+                    glitchCount = obj.optInt("glitch_count", 0),
+                    isOnline = existing?.isOnline ?: false,
+                    lastSeenAt = now,
+                    lastPollAt = now
+                )
+                upsertDevice(dev)
+                count++
+            }
+            writableDatabase.setTransactionSuccessful()
+        } finally {
+            writableDatabase.endTransaction()
+        }
+        addAuditLog("INFO", "SYSTEM", "تم استرجاع نسخة احتياطية لـ $count جهاز بنجاح.")
+        return count
     }
 
     private fun cursorToDevice(c: android.database.Cursor): TrackedDevice {
@@ -350,7 +481,10 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
             lastRawRx = c.getLong(c.getColumnIndexOrThrow("last_raw_rx")),
             lastRawTx = c.getLong(c.getColumnIndexOrThrow("last_raw_tx")),
             lastRawTotal = c.getLong(c.getColumnIndexOrThrow("last_raw_total")),
-            pendingZeroCount = c.getInt(c.getColumnIndexOrThrow("pending_zero_count")),
+            hasTrafficBaseline = c.getInt(c.getColumnIndexOrThrow("has_traffic_baseline")) == 1,
+            lastExactTrafficAt = c.getLong(c.getColumnIndexOrThrow("last_exact_traffic_at")),
+            pendingResetRaw = c.getLong(c.getColumnIndexOrThrow("pending_reset_raw")),
+            pendingResetCount = c.getInt(c.getColumnIndexOrThrow("pending_zero_count")),
             resetCount = c.getInt(c.getColumnIndexOrThrow("reset_count")),
             glitchCount = c.getInt(c.getColumnIndexOrThrow("glitch_count")),
             isOnline = c.getInt(c.getColumnIndexOrThrow("is_online")) == 1,

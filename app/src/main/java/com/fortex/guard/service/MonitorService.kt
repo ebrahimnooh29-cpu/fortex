@@ -55,7 +55,7 @@ class MonitorService : Service() {
         isRunning = true
         db.setServiceEnabled(true)
 
-        val notif = buildNotification("جاري الاتصال بمودم فورتكس 192.168.8.1...")
+        val notif = buildNotification("جاري الاتصال بمودم فورتكس...")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {
@@ -94,17 +94,27 @@ class MonitorService : Service() {
         val cfg = db.getConfig()
         val timeStr = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
         try {
-            val res = modemClient.fetchSnapshot(cfg)
+            val res = modemClient.fetchAll(cfg)
             if (res.rawBody.isNotBlank()) {
                 db.saveLastRawResponse(res.rawBody, res.endpointUsed)
             }
 
-            if (res.snapshot != null) {
+            // Update connected clients online/offline status strictly from presence list
+            res.onlineClients?.let { online ->
+                db.updatePresenceList(online)
+            }
+
+            if (res.snapshot != null && res.snapshot.devices.isNotEmpty()) {
                 val count = engine.processSnapshot(res.snapshot)
                 val totalAcc = db.getAllDevices().sumOf { it.accTotalBytes }
-                val msg = "متصل ($timeStr) | أجهزة مرصودة: $count | الإجمالي: ${FormatUtils.formatBytes(totalAcc)}"
+                val onlineCount = res.onlineClients?.size ?: db.getAllDevices().count { it.isOnline }
+                val msg = "متصل ($timeStr) | بيانات: $count جهاز | متصلون الآن: $onlineCount"
                 db.saveLastStatusMessage(msg)
-                updateNotification("الإجمالي: ${FormatUtils.formatBytes(totalAcc)} | الأجهزة النشطة: $count")
+                updateNotification("الإجمالي: ${FormatUtils.formatBytes(totalAcc)} | متصلون: $onlineCount")
+            } else if (res.sessionExpired) {
+                val msg = "انتهت الجلسة ($timeStr): افتح (المتصفح الذكي) وسجّل الدخول."
+                db.saveLastStatusMessage(msg)
+                updateNotification("⚠️ انتهت جلسة المودم — سجّل الدخول في المتصفح الذكي")
             } else {
                 val err = res.errorMessage ?: "تعذر قراءة بيانات المودم"
                 db.saveLastStatusMessage("تنبيه ($timeStr): $err")

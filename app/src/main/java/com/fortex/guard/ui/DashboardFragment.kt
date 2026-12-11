@@ -214,12 +214,15 @@ class DashboardFragment : Fragment() {
                 val pct = ((p.accTotalBytes * 100.0) / denom).toInt()
                 val costStr = computeCostSnippet(p.accTotalBytes, pct, cfg.quotaGb, cfg.packageCost, cfg.currency)
                 val statusDot = if (p.onlineDeviceCount > 0) "🟢 متصل الآن" else "⚪ غير متصل"
+                val rxTxPart = if (p.accRxBytes > 0L || p.accTxBytes > 0L) {
+                    "تنزيل: ${FormatUtils.formatBytes(p.accRxBytes)} | رفع: ${FormatUtils.formatBytes(p.accTxBytes)} | "
+                } else ""
                 UsageCardItem(
                     id = p.personName,
                     title = p.personName,
-                    subtitle = "$statusDot • عدد الأجهزة المرتبطة: ${p.deviceCount}$costStr",
+                    subtitle = "$statusDot • الأجهزة: ${p.deviceCount}$costStr",
                     totalFormatted = FormatUtils.formatBytes(p.accTotalBytes),
-                    detailsLine = "تنزيل: ${FormatUtils.formatBytes(p.accRxBytes)} | رفع: ${FormatUtils.formatBytes(p.accTxBytes)} | النسبة: $pct%",
+                    detailsLine = "${rxTxPart}النسبة من الإجمالي: $pct%",
                     percent = pct,
                     resetsSaved = p.totalResetsSaved,
                     isPersonMode = true
@@ -234,7 +237,7 @@ class DashboardFragment : Fragment() {
                     title = "$statusDot ${d.personName}",
                     subtitle = "MAC: ${d.mac.ifBlank { "--" }} | IP: ${d.lastIp.ifBlank { "--" }}",
                     totalFormatted = FormatUtils.formatBytes(d.accTotalBytes),
-                    detailsLine = "عداد المودم الآن: ${FormatUtils.formatBytes(d.lastRawTotal)} | النسبة: $pct% | آخر ظهور: ${FormatUtils.formatTime(d.lastSeenAt)}",
+                    detailsLine = "عداد المودم الحالي: ${FormatUtils.formatBytes(d.lastRawTotal)} | النسبة: $pct%",
                     percent = pct,
                     resetsSaved = d.resetCount,
                     isPersonMode = false
@@ -261,10 +264,10 @@ class DashboardFragment : Fragment() {
             setText(item.title.replace("🟢 ", "").replace("⚪ ", ""))
         }
 
-        val title = if (item.isPersonMode) "إعادة تسمية الشخص" else "ربط الجهاز (${item.id}) بشخص"
-        AlertDialog.Builder(requireContext())
+        val title = if (item.isPersonMode) "إعادة تسمية الشخص" else "إدارة الجهاز (${item.id})"
+        val builder = AlertDialog.Builder(requireContext())
             .setTitle(title)
-            .setMessage("تلميح: إذا كان لصديقك هاتف ولابتوب أو MAC متغير، امنح الجهازين نفس الاسم ليتم جمع استهلاكهما معاً تلقائياً.")
+            .setMessage("تلميح: إذا كان لصديقك أكثر من جهاز أو MAC متغير، امنحهما نفس الاسم ليتم جمع استهلاكهما معاً تلقائياً.")
             .setView(input)
             .setPositiveButton("حفظ") { _, _ ->
                 val newName = input.text.toString().trim()
@@ -278,6 +281,15 @@ class DashboardFragment : Fragment() {
                 }
             }
             .setNegativeButton("إلغاء", null)
-            .show()
+
+        if (!item.isPersonMode) {
+            builder.setNeutralButton("حذف الجهاز") { _, _ ->
+                db.deleteDevice(item.id)
+                refreshUi()
+                Toast.makeText(requireContext(), "تم حذف الجهاز من السجل", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        builder.show()
     }
 }

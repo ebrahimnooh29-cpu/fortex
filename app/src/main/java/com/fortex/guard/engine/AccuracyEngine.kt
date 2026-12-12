@@ -6,13 +6,14 @@ import com.fortex.guard.data.RawDeviceSample
 import com.fortex.guard.data.TrackedDevice
 import com.fortex.guard.ui.FormatUtils
 import kotlin.math.max
+import kotlin.math.min
 
 class AccuracyEngine(private val db: GuardDatabase) {
 
     companion object {
-        private const val MIN_SPIKE_FLOOR_BYTES = 200L * 1024L * 1024L
+        private const val MIN_SPIKE_FLOOR_BYTES = 120L * 1024L * 1024L
         private const val APPROX_JITTER_FLOOR_BYTES = 16L * 1024L * 1024L
-        private const val EXACT_SOURCE_PRIORITY_WINDOW_MS = 90_000L
+        private const val EXACT_SOURCE_PRIORITY_WINDOW_MS = 10L * 60L * 1000L // 10 minutes
     }
 
     @Synchronized
@@ -20,11 +21,12 @@ class AccuracyEngine(private val db: GuardDatabase) {
         val now = System.currentTimeMillis()
         val cfg = db.getConfig()
         val maxSpeedBytesPerSec = cfg.maxSpeedMBps.toLong() * 1024L * 1024L
+        val maxSingleJumpBytes = cfg.maxSingleJumpMb.toLong() * 1024L * 1024L
 
         var processedCount = 0
         for (sample in snapshot.devices) {
             if (!sample.hasTrafficData) continue
-            processSingleDevice(sample, now, maxSpeedBytesPerSec)
+            processSingleDevice(sample, now, maxSpeedBytesPerSec, maxSingleJumpBytes)
             processedCount++
         }
 
@@ -34,15 +36,16 @@ class AccuracyEngine(private val db: GuardDatabase) {
             if (grx != null || gtx != null) (grx ?: 0L) + (gtx ?: 0L) else null
         }
         if (gTotal != null && gTotal >= 0L) {
-            processGlobalCounter(gTotal, now, maxSpeedBytesPerSec)
+            processGlobalCounter(gTotal, now, maxSpeedBytesPerSec, maxSingleJumpBytes)
         }
 
         return processedCount
     }
 
-    private fun processSingleDevice(sample: RawDeviceSample, now: Long, maxSpeedBps: Long) {
+    private fun processSingleDevice(sample: RawDeviceSample, now: Long, maxSpeedBps: Long, maxSingleJumpBytes: Long) {
         val normTotal = if (sample.totalBytes > 0L) sample.totalBytes else (sample.rxBytes + sample.txBytes)
         val existing = db.getDevice(sample.key)
+        val today = GuardDatabase.currentDayKey()
 
         if (existing == null) {
             val defaultName = pickBestDisplayName(sample.hostName, sample.key)
@@ -55,6 +58,10 @@ class AccuracyEngine(private val db: GuardDatabase) {
                 accRxBytes = sample.rxBytes,
                 accTxBytes = sample.txBytes,
                 accTotalBytes = normTotal,
+                todayTotalBytes = 0L,
+                todayDateKey = today,
+                lastDeltaBytes = 0L,
+                lastDeltaAt = 0L,
                 lastRawRx = sample.rxBytes,
                 lastRawTx = sample.txBytes,
                 lastRawTotal = normTotal,
@@ -77,6 +84,8 @@ class AccuracyEngine(private val db: GuardDatabase) {
             return
         }
 
+        val currentToday = if (existing.todayDateKey == today) existing.todayTotalBytes else 0L
+
         if (!existing.hasTrafficBaseline) {
             val betterHost = pickBetterHost(sample.hostName, existing.hostName)
             val betterPerson = if (existing.personName == existing.deviceKey) pickBestDisplayName(betterHost, existing.deviceKey) else existing.personName
@@ -88,6 +97,8 @@ class AccuracyEngine(private val db: GuardDatabase) {
                 accRxBytes = existing.accRxBytes + sample.rxBytes,
                 accTxBytes = existing.accTxBytes + sample.txBytes,
                 accTotalBytes = existing.accTotalBytes + normTotal,
+                todayTotalBytes = currentToday,
+                todayDateKey = today,
                 lastRawRx = sample.rxBytes,
                 lastRawTx = sample.txBytes,
                 lastRawTotal = normTotal,
@@ -105,11 +116,15 @@ class AccuracyEngine(private val db: GuardDatabase) {
         }
 
         val dtSec = max(1L, if (existing.lastPollAt > 0L) (now - existing.lastPollAt) / 1000L else 15L)
-        val maxPlausibleDelta = max(MIN_SPIKE_FLOOR_BYTES, dtSec * maxSpeedBps)
+        val speedCap = max(MIN_SPIKE_FLOOR_BYTES, dtSec * maxSpeedBps)
+        val maxPlausibleDelta = min(speedCap, maxSingleJumpBytes)
 
         var accRx = existing.accRxBytes
         var accTx = existing.accTxBytes
         var accTotal = existing.accTotalBytes
+        var todayTotal = currentToday
+        var lastDeltaBytes = if ((now - existing.lastDeltaAt) < 120_000L) existing.lastDeltaBytes else 0L
+        var lastDeltaAt = existing.lastDeltaAt
         var lastRawRx = existing.lastRawRx
         var lastRawTx = existing.lastRawTx
         var lastRawTotal = existing.lastRawTotal
@@ -128,7 +143,7 @@ class AccuracyEngine(private val db: GuardDatabase) {
                 db.addAuditLog(
                     "GLITCH",
                     existing.personName,
-                    "رفض قفزة وهمية قدرها ${FormatUtils.formatBytes(deltaTotal)} خلال ${dtSec}ث (السابق: ${FormatUtils.formatBytes(lastRawTotal)})."
+                    "رفض قفزة وهمية قدرها ${FormatUtils.formatBytes(deltaTotal)} خلال ${dtSec}ث (السقف: ${FormatUtils.formatBytes(maxPlausibleDelta)})."
                 )
             } else if (deltaTotal > 0L) {
                 val hasSplit = (sample.rxBytes > 0L || sample.txBytes > 0L)
@@ -138,6 +153,9 @@ class AccuracyEngine(private val db: GuardDatabase) {
                 accRx += deltaRx
                 accTx += deltaTx
                 accTotal += deltaTotal
+                todayTotal += deltaTotal
+                lastDeltaBytes = deltaTotal
+                lastDeltaAt = now
                 lastRawRx = sample.rxBytes
                 lastRawTx = sample.txBytes
                 lastRawTotal = normTotal
@@ -177,6 +195,11 @@ class AccuracyEngine(private val db: GuardDatabase) {
                         accRx += sample.rxBytes
                         accTx += sample.txBytes
                         accTotal += normTotal
+                        todayTotal += normTotal
+                        if (normTotal > 0L) {
+                            lastDeltaBytes = normTotal
+                            lastDeltaAt = now
+                        }
                         db.addAuditLog(
                             "RESET",
                             existing.personName,
@@ -203,6 +226,10 @@ class AccuracyEngine(private val db: GuardDatabase) {
             accRxBytes = accRx,
             accTxBytes = accTx,
             accTotalBytes = accTotal,
+            todayTotalBytes = todayTotal,
+            todayDateKey = today,
+            lastDeltaBytes = lastDeltaBytes,
+            lastDeltaAt = lastDeltaAt,
             lastRawRx = lastRawRx,
             lastRawTx = lastRawTx,
             lastRawTotal = lastRawTotal,
@@ -236,7 +263,7 @@ class AccuracyEngine(private val db: GuardDatabase) {
         }
     }
 
-    private fun processGlobalCounter(rawGlobal: Long, now: Long, maxSpeedBps: Long) {
+    private fun processGlobalCounter(rawGlobal: Long, now: Long, maxSpeedBps: Long, maxSingleJumpBytes: Long) {
         val state = db.getGlobalCounter()
         if (state.lastPollAt == 0L) {
             db.saveGlobalCounter(
@@ -250,7 +277,7 @@ class AccuracyEngine(private val db: GuardDatabase) {
         }
 
         val dtSec = max(1L, (now - state.lastPollAt) / 1000L)
-        val maxPlausible = max(MIN_SPIKE_FLOOR_BYTES * 2, dtSec * maxSpeedBps * 2)
+        val maxPlausible = min(max(MIN_SPIKE_FLOOR_BYTES * 2, dtSec * maxSpeedBps * 2), maxSingleJumpBytes * 2)
 
         var acc = state.accTotalBytes
         var lastRaw = state.lastRawTotal

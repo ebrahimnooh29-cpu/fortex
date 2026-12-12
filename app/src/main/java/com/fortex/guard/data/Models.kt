@@ -37,6 +37,10 @@ data class TrackedDevice(
     val accRxBytes: Long,
     val accTxBytes: Long,
     val accTotalBytes: Long,
+    val todayTotalBytes: Long,
+    val todayDateKey: String,
+    val lastDeltaBytes: Long,
+    val lastDeltaAt: Long,
     val lastRawRx: Long,
     val lastRawTx: Long,
     val lastRawTotal: Long,
@@ -58,6 +62,8 @@ data class PersonSummary(
     val accRxBytes: Long,
     val accTxBytes: Long,
     val accTotalBytes: Long,
+    val todayTotalBytes: Long,
+    val liveDeltaBytes: Long,
     val totalResetsSaved: Int,
     val latestSeenAt: Long,
     val deviceKeys: List<String>
@@ -81,9 +87,10 @@ data class GlobalCounterState(
 
 enum class SortOption(val label: String) {
     USAGE_DESC("الأكثر استهلاكاً"),
-    USAGE_ASC("الأقل استهلاكاً"),
+    TODAY_DESC("الأكثر استهلاكاً اليوم"),
     ONLINE_FIRST("المتصلون الآن أولاً"),
     RECENT_ACTIVE("الأحدث نشاطاً"),
+    USAGE_ASC("الأقل استهلاكاً"),
     NAME_ASC("الاسم (أبجدياً)")
 }
 
@@ -95,10 +102,12 @@ data class GuardConfig(
     val password: String = "",
     val autoLoginEnabled: Boolean = true,
     val intervalSec: Int = 30,
-    val maxSpeedMBps: Int = 50,
+    val maxSpeedMBps: Int = 15,
+    val maxSingleJumpMb: Int = 500,
     val quotaGb: Double = 0.0,
     val packageCost: Double = 0.0,
     val currency: String = "ريال",
+    val hourlyAlertMb: Int = 500,
     val serviceEnabled: Boolean = false,
     val sortOption: String = SortOption.USAGE_DESC.name,
     val onlineOnlyFilter: Boolean = false

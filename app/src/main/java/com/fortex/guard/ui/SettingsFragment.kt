@@ -42,9 +42,11 @@ class SettingsFragment : Fragment() {
         val cbAutoLogin = view.findViewById<CheckBox>(R.id.cbAutoLogin)
         val etIntervalSec = view.findViewById<EditText>(R.id.etIntervalSec)
         val etMaxSpeedMBps = view.findViewById<EditText>(R.id.etMaxSpeedMBps)
+        val etMaxSingleJumpMb = view.findViewById<EditText>(R.id.etMaxSingleJumpMb)
         val etQuotaGb = view.findViewById<EditText>(R.id.etQuotaGb)
         val etPackageCost = view.findViewById<EditText>(R.id.etPackageCost)
         val etCurrency = view.findViewById<EditText>(R.id.etCurrency)
+        val etHourlyAlertMb = view.findViewById<EditText>(R.id.etHourlyAlertMb)
 
         val cfg = db.getConfig()
         etBaseUrl.setText(cfg.baseUrl)
@@ -55,9 +57,11 @@ class SettingsFragment : Fragment() {
         cbAutoLogin.isChecked = cfg.autoLoginEnabled
         etIntervalSec.setText(cfg.intervalSec.toString())
         etMaxSpeedMBps.setText(cfg.maxSpeedMBps.toString())
+        etMaxSingleJumpMb.setText(cfg.maxSingleJumpMb.toString())
         if (cfg.quotaGb > 0.0) etQuotaGb.setText(cfg.quotaGb.toString())
         if (cfg.packageCost > 0.0) etPackageCost.setText(cfg.packageCost.toString())
         etCurrency.setText(cfg.currency)
+        etHourlyAlertMb.setText(cfg.hourlyAlertMb.toString())
 
         view.findViewById<Button>(R.id.btnSaveSettings).setOnClickListener {
             val updated = db.getConfig().copy(
@@ -68,10 +72,12 @@ class SettingsFragment : Fragment() {
                 password = etModemPass.text.toString(),
                 autoLoginEnabled = cbAutoLogin.isChecked,
                 intervalSec = etIntervalSec.text.toString().toIntOrNull()?.coerceAtLeast(5) ?: 30,
-                maxSpeedMBps = etMaxSpeedMBps.text.toString().toIntOrNull()?.coerceAtLeast(10) ?: 50,
+                maxSpeedMBps = etMaxSpeedMBps.text.toString().toIntOrNull()?.coerceAtLeast(5) ?: 15,
+                maxSingleJumpMb = etMaxSingleJumpMb.text.toString().toIntOrNull()?.coerceAtLeast(50) ?: 500,
                 quotaGb = etQuotaGb.text.toString().toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0,
                 packageCost = etPackageCost.text.toString().toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0,
-                currency = etCurrency.text.toString().trim().ifEmpty { "ريال" }
+                currency = etCurrency.text.toString().trim().ifEmpty { "ريال" },
+                hourlyAlertMb = etHourlyAlertMb.text.toString().toIntOrNull()?.coerceAtLeast(0) ?: 500
             )
             db.saveConfig(updated)
             requireContext().sendBroadcast(Intent(MonitorService.ACTION_DATA_UPDATED).setPackage(requireContext().packageName))

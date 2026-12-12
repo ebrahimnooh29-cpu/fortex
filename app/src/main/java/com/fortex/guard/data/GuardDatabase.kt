@@ -6,13 +6,20 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, DB_VERSION) {
 
     companion object {
         private const val DB_NAME = "fortex_guard.db"
-        private const val DB_VERSION = 2
+        private const val DB_VERSION = 3
         private const val PREFS_NAME = "fortex_guard_config"
+
+        fun currentDayKey(): String {
+            return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        }
     }
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -33,6 +40,10 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
                 acc_rx INTEGER NOT NULL DEFAULT 0,
                 acc_tx INTEGER NOT NULL DEFAULT 0,
                 acc_total INTEGER NOT NULL DEFAULT 0,
+                today_total INTEGER NOT NULL DEFAULT 0,
+                today_date_key TEXT NOT NULL DEFAULT '',
+                last_delta_bytes INTEGER NOT NULL DEFAULT 0,
+                last_delta_at INTEGER NOT NULL DEFAULT 0,
                 last_raw_rx INTEGER NOT NULL DEFAULT 0,
                 last_raw_tx INTEGER NOT NULL DEFAULT 0,
                 last_raw_total INTEGER NOT NULL DEFAULT 0,
@@ -74,18 +85,16 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
-            try {
-                db.execSQL("ALTER TABLE devices ADD COLUMN has_traffic_baseline INTEGER NOT NULL DEFAULT 0")
-            } catch (_: Exception) {}
-            try {
-                db.execSQL("ALTER TABLE devices ADD COLUMN last_exact_traffic_at INTEGER NOT NULL DEFAULT 0")
-            } catch (_: Exception) {}
-            try {
-                db.execSQL("ALTER TABLE devices ADD COLUMN pending_reset_raw INTEGER NOT NULL DEFAULT 0")
-            } catch (_: Exception) {}
-            try {
-                db.execSQL("UPDATE devices SET has_traffic_baseline = 1 WHERE last_raw_total > 0")
-            } catch (_: Exception) {}
+            try { db.execSQL("ALTER TABLE devices ADD COLUMN has_traffic_baseline INTEGER NOT NULL DEFAULT 0") } catch (_: Exception) {}
+            try { db.execSQL("ALTER TABLE devices ADD COLUMN last_exact_traffic_at INTEGER NOT NULL DEFAULT 0") } catch (_: Exception) {}
+            try { db.execSQL("ALTER TABLE devices ADD COLUMN pending_reset_raw INTEGER NOT NULL DEFAULT 0") } catch (_: Exception) {}
+            try { db.execSQL("UPDATE devices SET has_traffic_baseline = 1 WHERE last_raw_total > 0") } catch (_: Exception) {}
+        }
+        if (oldVersion < 3) {
+            try { db.execSQL("ALTER TABLE devices ADD COLUMN today_total INTEGER NOT NULL DEFAULT 0") } catch (_: Exception) {}
+            try { db.execSQL("ALTER TABLE devices ADD COLUMN today_date_key TEXT NOT NULL DEFAULT ''") } catch (_: Exception) {}
+            try { db.execSQL("ALTER TABLE devices ADD COLUMN last_delta_bytes INTEGER NOT NULL DEFAULT 0") } catch (_: Exception) {}
+            try { db.execSQL("ALTER TABLE devices ADD COLUMN last_delta_at INTEGER NOT NULL DEFAULT 0") } catch (_: Exception) {}
         }
     }
 
@@ -108,10 +117,12 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
             password = prefs.getString("password", "") ?: "",
             autoLoginEnabled = prefs.getBoolean("auto_login_enabled", true),
             intervalSec = prefs.getInt("interval_sec", 30).coerceAtLeast(5),
-            maxSpeedMBps = prefs.getInt("max_speed_mbps", 50).coerceAtLeast(10),
+            maxSpeedMBps = prefs.getInt("max_speed_mbps", 15).coerceAtLeast(5),
+            maxSingleJumpMb = prefs.getInt("max_single_jump_mb", 500).coerceAtLeast(50),
             quotaGb = prefs.getFloat("quota_gb", 0f).toDouble(),
             packageCost = prefs.getFloat("package_cost", 0f).toDouble(),
             currency = prefs.getString("currency", "ريال") ?: "ريال",
+            hourlyAlertMb = prefs.getInt("hourly_alert_mb", 500).coerceAtLeast(0),
             serviceEnabled = prefs.getBoolean("service_enabled", false),
             sortOption = prefs.getString("sort_option", SortOption.USAGE_DESC.name) ?: SortOption.USAGE_DESC.name,
             onlineOnlyFilter = prefs.getBoolean("online_only_filter", false)
@@ -127,10 +138,12 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
             .putString("password", cfg.password)
             .putBoolean("auto_login_enabled", cfg.autoLoginEnabled)
             .putInt("interval_sec", cfg.intervalSec.coerceAtLeast(5))
-            .putInt("max_speed_mbps", cfg.maxSpeedMBps.coerceAtLeast(10))
+            .putInt("max_speed_mbps", cfg.maxSpeedMBps.coerceAtLeast(5))
+            .putInt("max_single_jump_mb", cfg.maxSingleJumpMb.coerceAtLeast(50))
             .putFloat("quota_gb", cfg.quotaGb.toFloat())
             .putFloat("package_cost", cfg.packageCost.toFloat())
             .putString("currency", cfg.currency.ifBlank { "ريال" })
+            .putInt("hourly_alert_mb", cfg.hourlyAlertMb.coerceAtLeast(0))
             .putBoolean("service_enabled", cfg.serviceEnabled)
             .putString("sort_option", cfg.sortOption)
             .putBoolean("online_only_filter", cfg.onlineOnlyFilter)
@@ -154,6 +167,16 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
 
     fun isBrowserAutoWatchEnabled(): Boolean {
         return prefs.getBoolean("browser_auto_watch", false)
+    }
+
+    fun getLastQuotaAlertLevel(): Int = prefs.getInt("last_quota_alert_pct", 0)
+    fun setLastQuotaAlertLevel(pct: Int) {
+        prefs.edit().putInt("last_quota_alert_pct", pct).apply()
+    }
+
+    fun getLastDeviceAlertTime(deviceKey: String): Long = prefs.getLong("alert_ts_$deviceKey", 0L)
+    fun setLastDeviceAlertTime(deviceKey: String, ts: Long) {
+        prefs.edit().putLong("alert_ts_$deviceKey", ts).apply()
     }
 
     fun saveLastRawResponse(raw: String, source: String) {
@@ -190,9 +213,11 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
     @Synchronized
     fun getAllDevices(): List<TrackedDevice> {
         val list = mutableListOf<TrackedDevice>()
+        val today = currentDayKey()
         readableDatabase.rawQuery("SELECT * FROM devices ORDER BY acc_total DESC", null).use { c ->
             while (c.moveToNext()) {
-                list.add(cursorToDevice(c))
+                val dev = cursorToDevice(c)
+                list.add(if (dev.todayDateKey == today) dev else dev.copy(todayTotalBytes = 0L, todayDateKey = today))
             }
         }
         return list
@@ -201,6 +226,7 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
     @Synchronized
     fun getPersonSummaries(): List<PersonSummary> {
         val devices = getAllDevices()
+        val now = System.currentTimeMillis()
         return devices.groupBy { it.personName.ifBlank { it.deviceKey } }
             .map { (person, devList) ->
                 PersonSummary(
@@ -210,6 +236,8 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
                     accRxBytes = devList.sumOf { it.accRxBytes },
                     accTxBytes = devList.sumOf { it.accTxBytes },
                     accTotalBytes = devList.sumOf { it.accTotalBytes },
+                    todayTotalBytes = devList.sumOf { it.todayTotalBytes },
+                    liveDeltaBytes = devList.filter { (now - it.lastDeltaAt) < 120_000L }.sumOf { it.lastDeltaBytes },
                     totalResetsSaved = devList.sumOf { it.resetCount },
                     latestSeenAt = devList.maxOfOrNull { it.lastSeenAt } ?: 0L,
                     deviceKeys = devList.map { it.deviceKey }
@@ -228,6 +256,10 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
             put("acc_rx", d.accRxBytes)
             put("acc_tx", d.accTxBytes)
             put("acc_total", d.accTotalBytes)
+            put("today_total", d.todayTotalBytes)
+            put("today_date_key", d.todayDateKey)
+            put("last_delta_bytes", d.lastDeltaBytes)
+            put("last_delta_at", d.lastDeltaAt)
             put("last_raw_rx", d.lastRawRx)
             put("last_raw_tx", d.lastRawTx)
             put("last_raw_total", d.lastRawTotal)
@@ -245,6 +277,27 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
     }
 
     @Synchronized
+    fun adjustDeviceUsageByDelta(deviceKey: String, deltaBytes: Long) {
+        val dev = getDevice(deviceKey) ?: return
+        val today = currentDayKey()
+        val currentToday = if (dev.todayDateKey == today) dev.todayTotalBytes else 0L
+        val updated = dev.copy(
+            accTotalBytes = (dev.accTotalBytes + deltaBytes).coerceAtLeast(0L),
+            todayTotalBytes = (currentToday + deltaBytes).coerceAtLeast(0L),
+            todayDateKey = today
+        )
+        upsertDevice(updated)
+        addAuditLog("INFO", dev.personName, "تعديل يدوي للرصيد بمقدار ${if (deltaBytes >= 0) "+" else ""}${deltaBytes / (1024 * 1024)} MB.")
+    }
+
+    @Synchronized
+    fun adjustPersonUsageByDelta(personName: String, deltaBytes: Long) {
+        val devices = getAllDevices().filter { it.personName == personName }
+        val primary = devices.maxByOrNull { it.accTotalBytes } ?: return
+        adjustDeviceUsageByDelta(primary.deviceKey, deltaBytes)
+    }
+
+    @Synchronized
     fun deleteDevice(deviceKey: String) {
         writableDatabase.delete("devices", "device_key = ?", arrayOf(deviceKey))
     }
@@ -255,6 +308,8 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
             put("acc_rx", 0L)
             put("acc_tx", 0L)
             put("acc_total", 0L)
+            put("today_total", 0L)
+            put("last_delta_bytes", 0L)
             put("reset_count", 0)
             put("glitch_count", 0)
             put("pending_zero_count", 0)
@@ -270,6 +325,8 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
             put("acc_rx", 0L)
             put("acc_tx", 0L)
             put("acc_total", 0L)
+            put("today_total", 0L)
+            put("last_delta_bytes", 0L)
             put("reset_count", 0)
             put("glitch_count", 0)
             put("pending_zero_count", 0)
@@ -282,6 +339,7 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
     @Synchronized
     fun updatePresenceList(onlineSamples: List<PresenceSample>) {
         val now = System.currentTimeMillis()
+        val today = currentDayKey()
         val presentKeys = onlineSamples.map { it.key }.toSet()
 
         writableDatabase.beginTransaction()
@@ -304,6 +362,10 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
                             accRxBytes = 0L,
                             accTxBytes = 0L,
                             accTotalBytes = 0L,
+                            todayTotalBytes = 0L,
+                            todayDateKey = today,
+                            lastDeltaBytes = 0L,
+                            lastDeltaAt = 0L,
                             lastRawRx = 0L,
                             lastRawTx = 0L,
                             lastRawTotal = 0L,
@@ -372,6 +434,8 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
                     acc_rx = 0,
                     acc_tx = 0,
                     acc_total = 0,
+                    today_total = 0,
+                    last_delta_bytes = 0,
                     reset_count = 0,
                     glitch_count = 0,
                     pending_zero_count = 0,
@@ -388,6 +452,7 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
         } finally {
             writableDatabase.endTransaction()
         }
+        setLastQuotaAlertLevel(0)
         addAuditLog("INFO", "SYSTEM", "تم بدء دورة باقة جديدة مع تثبيت القراءات الحالية للمودم كنقطة صفرية.")
     }
 
@@ -460,7 +525,7 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
     @Synchronized
     fun exportBackupJson(): String {
         val root = JSONObject()
-        root.put("version", 2)
+        root.put("version", 3)
         root.put("exported_at", System.currentTimeMillis())
         root.put("global_acc_total", getGlobalCounter().accTotalBytes)
         val arr = JSONArray()
@@ -474,6 +539,8 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
                 put("acc_rx", d.accRxBytes)
                 put("acc_tx", d.accTxBytes)
                 put("acc_total", d.accTotalBytes)
+                put("today_total", d.todayTotalBytes)
+                put("today_date_key", d.todayDateKey)
                 put("last_raw_total", d.lastRawTotal)
                 put("reset_count", d.resetCount)
                 put("glitch_count", d.glitchCount)
@@ -488,6 +555,7 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
         val root = JSONObject(jsonText)
         val arr = root.getJSONArray("devices")
         val now = System.currentTimeMillis()
+        val today = currentDayKey()
         var count = 0
         writableDatabase.beginTransaction()
         try {
@@ -506,6 +574,10 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
                     accRxBytes = obj.optLong("acc_rx", 0L),
                     accTxBytes = obj.optLong("acc_tx", 0L),
                     accTotalBytes = obj.optLong("acc_total", 0L),
+                    todayTotalBytes = obj.optLong("today_total", 0L),
+                    todayDateKey = obj.optString("today_date_key", today),
+                    lastDeltaBytes = 0L,
+                    lastDeltaAt = 0L,
                     lastRawRx = existing?.lastRawRx ?: 0L,
                     lastRawTx = existing?.lastRawTx ?: 0L,
                     lastRawTotal = rawTotal,
@@ -540,6 +612,10 @@ class GuardDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
             accRxBytes = c.getLong(c.getColumnIndexOrThrow("acc_rx")),
             accTxBytes = c.getLong(c.getColumnIndexOrThrow("acc_tx")),
             accTotalBytes = c.getLong(c.getColumnIndexOrThrow("acc_total")),
+            todayTotalBytes = c.getLong(c.getColumnIndexOrThrow("today_total")),
+            todayDateKey = c.getString(c.getColumnIndexOrThrow("today_date_key")),
+            lastDeltaBytes = c.getLong(c.getColumnIndexOrThrow("last_delta_bytes")),
+            lastDeltaAt = c.getLong(c.getColumnIndexOrThrow("last_delta_at")),
             lastRawRx = c.getLong(c.getColumnIndexOrThrow("last_raw_rx")),
             lastRawTx = c.getLong(c.getColumnIndexOrThrow("last_raw_tx")),
             lastRawTotal = c.getLong(c.getColumnIndexOrThrow("last_raw_total")),

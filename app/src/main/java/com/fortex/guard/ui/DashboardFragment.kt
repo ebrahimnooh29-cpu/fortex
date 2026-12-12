@@ -1,18 +1,24 @@
 package com.fortex.guard.ui
 
+import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import android.text.Editable
+import android.text.InputType
 import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
@@ -25,6 +31,7 @@ import com.fortex.guard.R
 import com.fortex.guard.data.GuardDatabase
 import com.fortex.guard.data.SortOption
 import com.fortex.guard.engine.ReportGenerator
+import com.fortex.guard.service.GuardWatchdogWorker
 import com.fortex.guard.service.MonitorService
 import java.util.Locale
 
@@ -37,6 +44,8 @@ class DashboardFragment : Fragment() {
     private var onlineOnly = false
     private var searchQuery = ""
 
+    private lateinit var bannerPowerSaveWarning: LinearLayout
+    private lateinit var tvPowerSaveText: TextView
     private lateinit var tvServiceBadge: TextView
     private lateinit var tvTotalUsage: TextView
     private lateinit var tvOnlineCountBadge: TextView
@@ -62,6 +71,7 @@ class DashboardFragment : Fragment() {
         return inflater.inflate(R.layout.fragment_dashboard, container, false)
     }
 
+    @SuppressLint("BatteryLife")
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         db = GuardDatabase(requireContext())
@@ -74,6 +84,14 @@ class DashboardFragment : Fragment() {
         }
         onlineOnly = savedCfg.onlineOnlyFilter
 
+        // Auto-recover MonitorService if it was previously enabled by user but killed by system
+        if (savedCfg.serviceEnabled && !MonitorService.isRunning) {
+            GuardWatchdogWorker.schedule(requireContext())
+            GuardWatchdogWorker.ensureServiceStarted(requireContext())
+        }
+
+        bannerPowerSaveWarning = view.findViewById(R.id.bannerPowerSaveWarning)
+        tvPowerSaveText = view.findViewById(R.id.tvPowerSaveText)
         tvServiceBadge = view.findViewById(R.id.tvServiceBadge)
         tvTotalUsage = view.findViewById(R.id.tvTotalUsage)
         tvOnlineCountBadge = view.findViewById(R.id.tvOnlineCountBadge)
@@ -88,6 +106,22 @@ class DashboardFragment : Fragment() {
         btnSortMode = view.findViewById(R.id.btnSortMode)
         btnFilterOnline = view.findViewById(R.id.btnFilterOnline)
         etSearchDevice = view.findViewById(R.id.etSearchDevice)
+
+        view.findViewById<Button>(R.id.btnFixBatteryBanner).setOnClickListener {
+            try {
+                val pm = requireContext().getSystemService(Context.POWER_SERVICE) as PowerManager
+                if (pm.isPowerSaveMode) {
+                    startActivity(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))
+                } else {
+                    val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                        data = Uri.parse("package:${requireContext().packageName}")
+                    }
+                    startActivity(intent)
+                }
+            } catch (_: Exception) {
+                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            }
+        }
 
         val rv = view.findViewById<RecyclerView>(R.id.rvUsageList)
         rv.layoutManager = LinearLayoutManager(requireContext())
@@ -196,6 +230,32 @@ class DashboardFragment : Fragment() {
         if (!hidden) refreshUi()
     }
 
+    private fun updateBatteryWarningBanner() {
+        try {
+            val pm = requireContext().getSystemService(Context.POWER_SERVICE) as PowerManager
+            val isPowerSave = pm.isPowerSaveMode
+            val isExempt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                pm.isIgnoringBatteryOptimizations(requireContext().packageName)
+            } else true
+
+            when {
+                isPowerSave -> {
+                    bannerPowerSaveWarning.visibility = View.VISIBLE
+                    tvPowerSaveText.text = "⚠️ وضع «توفير شحن البطارية» مفعّل في النظام — قد يوقف الحارس عند إطفاء الشاشة أو الشبكة."
+                }
+                !isExempt -> {
+                    bannerPowerSaveWarning.visibility = View.VISIBLE
+                    tvPowerSaveText.text = "⚠️ التطبيق غير مستثنى من قيود البطارية — استثنه لضمان عدم توقفه في الخلفية."
+                }
+                else -> {
+                    bannerPowerSaveWarning.visibility = View.GONE
+                }
+            }
+        } catch (_: Exception) {
+            bannerPowerSaveWarning.visibility = View.GONE
+        }
+    }
+
     private fun showSortPickerDialog() {
         val options = SortOption.values()
         val labels = options.map { it.label }.toTypedArray()
@@ -243,13 +303,16 @@ class DashboardFragment : Fragment() {
 
     fun refreshUi() {
         if (!isAdded) return
+        updateBatteryWarningBanner()
+
         val cfg = db.getConfig()
         val allDevices = db.getAllDevices()
         val totalBytes = allDevices.sumOf { it.accTotalBytes }
+        val todayBytes = allDevices.sumOf { it.todayTotalBytes }
         val totalResets = allDevices.sumOf { it.resetCount }
         val totalGlitches = allDevices.sumOf { it.glitchCount }
         val onlineDevicesCount = allDevices.count { it.isOnline }
-        val globalAcc = db.getGlobalCounter().accTotalBytes
+        val now = System.currentTimeMillis()
 
         if (MonitorService.isRunning) {
             tvServiceBadge.text = "نشط • كل ${cfg.intervalSec}ث"
@@ -265,8 +328,7 @@ class DashboardFragment : Fragment() {
 
         tvTotalUsage.text = FormatUtils.formatBytes(totalBytes)
         tvOnlineCountBadge.text = "متصلون: $onlineDevicesCount / ${allDevices.size}"
-        val globalText = if (globalAcc > 0L) FormatUtils.formatBytes(globalAcc) else "--"
-        tvSubMetrics.text = "المودم العام: $globalText | تصفير تم إنقاذه: $totalResets | قفزات مرفوضة: $totalGlitches"
+        tvSubMetrics.text = "اليوم: ${FormatUtils.formatBytes(todayBytes)} | تصفير تم إنقاذه: $totalResets | قفزات مرفوضة: $totalGlitches"
         tvLastPollStatus.text = db.getLastStatusMessage()
 
         if (cfg.quotaGb > 0.0) {
@@ -295,6 +357,7 @@ class DashboardFragment : Fragment() {
             }
             persons = when (currentSort) {
                 SortOption.USAGE_DESC -> persons.sortedByDescending { it.accTotalBytes }
+                SortOption.TODAY_DESC -> persons.sortedByDescending { it.todayTotalBytes }
                 SortOption.USAGE_ASC -> persons.sortedBy { it.accTotalBytes }
                 SortOption.ONLINE_FIRST -> persons.sortedWith(
                     compareByDescending<com.fortex.guard.data.PersonSummary> { it.onlineDeviceCount > 0 }
@@ -308,16 +371,14 @@ class DashboardFragment : Fragment() {
                 val pct = ((p.accTotalBytes * 100.0) / denom).toInt()
                 val costStr = computeCostSnippet(p.accTotalBytes, pct, cfg.quotaGb, cfg.packageCost, cfg.currency)
                 val statusDot = if (p.onlineDeviceCount > 0) "🟢 متصل الآن" else "⚪ غير متصل"
-                val rxTxPart = if (p.accRxBytes > 0L || p.accTxBytes > 0L) {
-                    "تنزيل: ${FormatUtils.formatBytes(p.accRxBytes)} | رفع: ${FormatUtils.formatBytes(p.accTxBytes)} | "
-                } else ""
                 UsageCardItem(
                     id = p.personName,
                     title = p.personName,
                     subtitle = "$statusDot • الأجهزة: ${p.deviceCount}$costStr",
                     totalFormatted = FormatUtils.formatBytes(p.accTotalBytes),
-                    detailsLine = "${rxTxPart}النسبة: $pct% | آخر ظهور: ${FormatUtils.formatTime(p.latestSeenAt)}",
+                    detailsLine = "اليوم: ${FormatUtils.formatBytes(p.todayTotalBytes)} | النسبة: $pct%",
                     percent = pct,
+                    liveDeltaBytes = p.liveDeltaBytes,
                     resetsSaved = p.totalResetsSaved,
                     isPersonMode = true
                 )
@@ -337,6 +398,7 @@ class DashboardFragment : Fragment() {
             }
             devices = when (currentSort) {
                 SortOption.USAGE_DESC -> devices.sortedByDescending { it.accTotalBytes }
+                SortOption.TODAY_DESC -> devices.sortedByDescending { it.todayTotalBytes }
                 SortOption.USAGE_ASC -> devices.sortedBy { it.accTotalBytes }
                 SortOption.ONLINE_FIRST -> devices.sortedWith(
                     compareByDescending<com.fortex.guard.data.TrackedDevice> { it.isOnline }
@@ -349,13 +411,15 @@ class DashboardFragment : Fragment() {
             devices.map { d ->
                 val pct = ((d.accTotalBytes * 100.0) / denom).toInt()
                 val statusDot = if (d.isOnline) "🟢" else "⚪"
+                val liveDelta = if ((now - d.lastDeltaAt) < 120_000L) d.lastDeltaBytes else 0L
                 UsageCardItem(
                     id = d.deviceKey,
                     title = "$statusDot ${d.personName}",
                     subtitle = "MAC: ${d.mac.ifBlank { "--" }} | IP: ${d.lastIp.ifBlank { "--" }}",
                     totalFormatted = FormatUtils.formatBytes(d.accTotalBytes),
-                    detailsLine = "عداد المودم: ${FormatUtils.formatBytes(d.lastRawTotal)} | النسبة: $pct%",
+                    detailsLine = "اليوم: ${FormatUtils.formatBytes(d.todayTotalBytes)} | عداد المودم: ${FormatUtils.formatBytes(d.lastRawTotal)}",
                     percent = pct,
+                    liveDeltaBytes = liveDelta,
                     resetsSaved = d.resetCount,
                     isPersonMode = false
                 )
@@ -384,9 +448,9 @@ class DashboardFragment : Fragment() {
         }
 
         val title = if (item.isPersonMode) "إدارة حساب: ${item.id}" else "إدارة الجهاز (${item.id})"
-        val builder = AlertDialog.Builder(requireContext())
+        AlertDialog.Builder(requireContext())
             .setTitle(title)
-            .setMessage("تلميح: لدمج عدة أجهزة لشخص واحد امنحهما نفس الاسم. يمكنك أيضاً تصفير رصيد هذا الحساب وحده بعد التحاسب.")
+            .setMessage("تلميح: لدمج عدة أجهزة لشخص واحد امنحهما نفس الاسم.")
             .setView(input)
             .setPositiveButton("حفظ الاسم") { _, _ ->
                 val newName = input.text.toString().trim()
@@ -399,32 +463,69 @@ class DashboardFragment : Fragment() {
                     refreshUi()
                 }
             }
-            .setNegativeButton("إلغاء", null)
-
-        if (item.isPersonMode) {
-            builder.setNeutralButton("تصفير رصيده") { _, _ ->
-                db.resetPersonUsage(item.id)
-                refreshUi()
-                Toast.makeText(requireContext(), "تم تصفير رصيد ${item.id}", Toast.LENGTH_SHORT).show()
+            .setNeutralButton("خيارات الرصيد") { _, _ ->
+                showBalanceOptionsDialog(item)
             }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun showBalanceOptionsDialog(item: UsageCardItem) {
+        val options = if (item.isPersonMode) {
+            arrayOf("تعديل الرصيد يدوياً (+/- MB)", "تصفير رصيده بالكامل (تحاسب)")
         } else {
-            builder.setNeutralButton("خيارات أخرى") { _, _ ->
-                AlertDialog.Builder(requireContext())
-                    .setTitle("إجراء على الجهاز")
-                    .setItems(arrayOf("تصفير رصيد هذا الجهاز فقط", "حذف الجهاز من السجل")) { _, which ->
-                        if (which == 0) {
+            arrayOf("تعديل الرصيد يدوياً (+/- MB)", "تصفير رصيد هذا الجهاز فقط", "حذف الجهاز من السجل")
+        }
+
+        AlertDialog.Builder(requireContext())
+            .setTitle("إدارة رصيد: ${item.id}")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> showManualAdjustDialog(item)
+                    1 -> {
+                        if (item.isPersonMode) {
+                            db.resetPersonUsage(item.id)
+                            Toast.makeText(requireContext(), "تم تصفير رصيد ${item.id}", Toast.LENGTH_SHORT).show()
+                        } else {
                             db.resetSingleDeviceUsage(item.id)
                             Toast.makeText(requireContext(), "تم تصفير رصيد الجهاز", Toast.LENGTH_SHORT).show()
-                        } else {
-                            db.deleteDevice(item.id)
-                            Toast.makeText(requireContext(), "تم حذف الجهاز من السجل", Toast.LENGTH_SHORT).show()
                         }
                         refreshUi()
                     }
-                    .show()
+                    2 -> if (!item.isPersonMode) {
+                        db.deleteDevice(item.id)
+                        Toast.makeText(requireContext(), "تم حذف الجهاز من السجل", Toast.LENGTH_SHORT).show()
+                        refreshUi()
+                    }
+                }
             }
+            .show()
+    }
+
+    private fun showManualAdjustDialog(item: UsageCardItem) {
+        val adjustInput = EditText(requireContext()).apply {
+            hint = "مثال: -150 لخصم 150 MB أو 200 لإضافة 200 MB"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED
         }
 
-        builder.show()
+        AlertDialog.Builder(requireContext())
+            .setTitle("تعديل الرصيد بالميجابايت (MB)")
+            .setMessage("أدخل القيمة بالميجابايت (+ للإضافة، - للخصم لتصحيح أي قفزة سابقة):")
+            .setView(adjustInput)
+            .setPositiveButton("تطبيق") { _, _ ->
+                val mbVal = adjustInput.text.toString().trim().toLongOrNull()
+                if (mbVal != null && mbVal != 0L) {
+                    val bytesDelta = mbVal * 1024L * 1024L
+                    if (item.isPersonMode) {
+                        db.adjustPersonUsageByDelta(item.id, bytesDelta)
+                    } else {
+                        db.adjustDeviceUsageByDelta(item.id, bytesDelta)
+                    }
+                    refreshUi()
+                    Toast.makeText(requireContext(), "تم تعديل الرصيد بمقدار $mbVal MB", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
     }
 }

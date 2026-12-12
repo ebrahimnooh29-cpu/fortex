@@ -15,6 +15,7 @@ data class UsageCardItem(
     val totalFormatted: String,
     val detailsLine: String,
     val percent: Int,
+    val liveDeltaBytes: Long,
     val resetsSaved: Int,
     val isPersonMode: Boolean
 )
@@ -44,6 +45,13 @@ class UsageAdapter(
         holder.tvDetails.text = item.detailsLine
         holder.pbShare.progress = item.percent.coerceIn(0, 100)
 
+        if (item.liveDeltaBytes > 1024L) {
+            holder.tvLiveBadge.visibility = View.VISIBLE
+            holder.tvLiveBadge.text = "🔥 +${FormatUtils.formatBytes(item.liveDeltaBytes)}"
+        } else {
+            holder.tvLiveBadge.visibility = View.GONE
+        }
+
         if (item.resetsSaved > 0) {
             holder.tvResetBadge.visibility = View.VISIBLE
             holder.tvResetBadge.text = "إنقاذ تصفير: ${item.resetsSaved}"
@@ -61,6 +69,7 @@ class UsageAdapter(
         val tvTotal: TextView = v.findViewById(R.id.tvItemTotal)
         val tvSubtitle: TextView = v.findViewById(R.id.tvItemSubtitle)
         val tvDetails: TextView = v.findViewById(R.id.tvItemDetails)
+        val tvLiveBadge: TextView = v.findViewById(R.id.tvItemLiveBadge)
         val tvResetBadge: TextView = v.findViewById(R.id.tvItemResetsBadge)
         val pbShare: ProgressBar = v.findViewById(R.id.pbItemShare)
     }

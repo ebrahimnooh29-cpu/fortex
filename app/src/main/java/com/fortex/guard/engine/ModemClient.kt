@@ -1,21 +1,122 @@
 package com.fortex.guard.engine
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.util.Base64
 import android.webkit.CookieManager
 import com.fortex.guard.data.GuardConfig
 import com.fortex.guard.data.ParsedModemSnapshot
 import com.fortex.guard.data.PresenceSample
+import okhttp3.Cookie
+import okhttp3.CookieJar
+import okhttp3.Dns
+import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.net.InetAddress
 import java.util.concurrent.TimeUnit
 
-class ModemClient {
+class ModemClient(private val appContext: Context? = null) {
 
-    private val http = OkHttpClient.Builder()
-        .connectTimeout(7, TimeUnit.SECONDS)
-        .readTimeout(8, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .build()
+    private val syncedCookieJar = object : CookieJar {
+        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+            try {
+                val cm = CookieManager.getInstance()
+                val origin = "${url.scheme}://${url.host}"
+                for (c in cookies) {
+                    cm.setCookie(origin, c.toString())
+                    cm.setCookie("http://mobile.router", c.toString())
+                    cm.setCookie("http://192.168.8.1", c.toString())
+                }
+                cm.flush()
+            } catch (_: Exception) {
+            }
+        }
+
+        override fun loadForRequest(url: HttpUrl): List<Cookie> {
+            val out = mutableListOf<Cookie>()
+            try {
+                val cm = CookieManager.getInstance()
+                val raw = cm.getCookie(url.toString())
+                    ?: cm.getCookie("http://mobile.router")
+                    ?: cm.getCookie("http://192.168.8.1")
+                    ?: return emptyList()
+                for (part in raw.split(";")) {
+                    val trimmed = part.trim()
+                    if (trimmed.isEmpty()) continue
+                    Cookie.parse(url, trimmed)?.let { out.add(it) }
+                }
+            } catch (_: Exception) {
+            }
+            return out
+        }
+    }
+
+    @Volatile
+    private var cachedWifiNetwork: Network? = null
+
+    @Volatile
+    private var boundClient: OkHttpClient = buildClientForNetwork(null)
+
+    private fun buildClientForNetwork(wifiNet: Network?): OkHttpClient {
+        val builder = OkHttpClient.Builder()
+            .connectTimeout(7, TimeUnit.SECONDS)
+            .readTimeout(8, TimeUnit.SECONDS)
+            .cookieJar(syncedCookieJar)
+            .followRedirects(true)
+
+        if (wifiNet != null) {
+            builder.socketFactory(wifiNet.socketFactory)
+            builder.dns(object : Dns {
+                override fun lookup(hostname: String): List<InetAddress> {
+                    return try {
+                        wifiNet.getAllByName(hostname).toList()
+                    } catch (_: Exception) {
+                        Dns.SYSTEM.lookup(hostname)
+                    }
+                }
+            })
+        }
+        return builder.build()
+    }
+
+    fun getActiveWifiNetwork(): Network? {
+        val ctx = appContext ?: return null
+        return try {
+            val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            @Suppress("DEPRECATION")
+            val allNets = cm.allNetworks
+            for (net in allNets) {
+                val caps = cm.getNetworkCapabilities(net) ?: continue
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                    return net
+                }
+            }
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun isWifiConnected(): Boolean {
+        return getActiveWifiNetwork() != null
+    }
+
+    private fun getHttpClient(): OkHttpClient {
+        val wifiNet = getActiveWifiNetwork()
+        if (wifiNet != cachedWifiNetwork) {
+            cachedWifiNetwork = wifiNet
+            boundClient = buildClientForNetwork(wifiNet)
+        }
+        return boundClient
+    }
+
+    fun resetConnections() {
+        cachedWifiNetwork = null
+        boundClient = buildClientForNetwork(getActiveWifiNetwork())
+    }
 
     companion object {
         const val FORTEX_DATA_LIMIT_PATH = "/api.cgi?path=statistics&method=get_user_data_limit_list&timeout=20"
@@ -39,11 +140,24 @@ class ModemClient {
         val onlineClients: List<PresenceSample>?,
         val rawBody: String,
         val endpointUsed: String,
+        val wifiDisconnected: Boolean = false,
         val sessionExpired: Boolean = false,
+        val autoRelogged: Boolean = false,
         val errorMessage: String? = null
     )
 
-    fun fetchAll(cfg: GuardConfig): FetchResult {
+    fun fetchAll(cfg: GuardConfig, allowAutoRelogin: Boolean = true): FetchResult {
+        if (appContext != null && !isWifiConnected()) {
+            return FetchResult(
+                snapshot = null,
+                onlineClients = null,
+                rawBody = "",
+                endpointUsed = cfg.baseUrl,
+                wifiDisconnected = true,
+                errorMessage = "الواي فاي غير متصل — بانتظار عودة شبكة فورتكس."
+            )
+        }
+
         val baseCandidates = buildBaseCandidates(cfg.baseUrl)
         val cookieHeader = gatherAllCookies(baseCandidates, cfg.customEndpoint)
 
@@ -98,6 +212,17 @@ class ModemClient {
             }
         }
 
+        // If session expired, attempt silent background auto-login once and retry immediately!
+        if (bestSnapshot == null && detectedSessionExpired && allowAutoRelogin && appContext != null && cfg.autoLoginEnabled && cfg.password.isNotBlank()) {
+            val relogged = HeadlessAutoLogin.tryBackgroundLogin(appContext, cfg)
+            if (relogged) {
+                val retry = fetchAll(cfg, allowAutoRelogin = false)
+                if (retry.snapshot != null) {
+                    return retry.copy(autoRelogged = true)
+                }
+            }
+        }
+
         var onlineClients: List<PresenceSample>? = null
         val presenceUrl = appendFreshTimestamp("$activeBase$FORTEX_CONN_CLIENTS_PATH")
         tryGet(presenceUrl, cookieHeader, cfg)?.let { (code, finalUrl, body) ->
@@ -121,9 +246,9 @@ class ModemClient {
         }
 
         val errMsg = when {
-            detectedSessionExpired -> "انتهت جلسة المودم! افتح (المتصفح الذكي) وسيدخل تلقائياً لتحديث الجلسة."
+            detectedSessionExpired -> "انتهت جلسة المودم! تأكد من كلمة المرور في الإعدادات أو افتح المتصفح الذكي."
             bestRaw.isNotEmpty() -> "تم الوصول للمودم لكن لم يتم التعرف على حقول الاستهلاك. افتح (سجل الدقة ← عرض الاستجابة الخام)."
-            else -> "تعذر الاتصال بالمودم (تأكد من الاتصال بشبكة فورتكس)."
+            else -> "تعذر الوصول لمودم فورتكس (تأكد من الاتصال بشبكة الواي فاي الصحيحة)."
         }
 
         return FetchResult(
@@ -246,7 +371,7 @@ class ModemClient {
                 }
                 .build()
 
-            http.newCall(req).execute().use { resp ->
+            getHttpClient().newCall(req).execute().use { resp ->
                 val body = resp.body?.string() ?: ""
                 Triple(resp.code, resp.request.url.toString(), body)
             }

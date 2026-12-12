@@ -36,7 +36,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
         android:layout_marginBottom="10dp"
-        android:text="يوثق هذا السجل كل عملية إنقاذ لتصفير العداد، وكل قفزة وهمية مرفوضة، وآخر استجابة خام من مودم فورتكس."
+        android:text="يوثق هذا السجل كل عملية إنقاذ لتصفير العداد، وكل قفزة وهمية مرفوضة، وتجديد الجلسات التلقائي، وآخر استجابة خام."
         android:textColor="@color/text_muted"
         android:textSize="12sp" />
 

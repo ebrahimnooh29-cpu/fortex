@@ -19,6 +19,11 @@ object UniversalTrafficParser {
         "cap", "allow_data", "user_limit", "limit_flow", "limit_flux", "max_flow"
     )
 
+    private val NON_TRAFFIC_KEYS_LOWER = setOf(
+        "time", "duration", "timeout", "status", "state", "enable", "enabled",
+        "index", "idx", "id", "mode", "type", "rate", "speed", "rssi", "signal"
+    )
+
     private val TOTAL_USAGE_KEYS = listOf(
         "used_bytes", "cur_bytes", "current_bytes", "used_data", "use_data",
         "cur_data", "current_data", "data_used", "data_usage", "cur_usage",
@@ -75,15 +80,34 @@ object UniversalTrafficParser {
             var quotaCol = -1
             var usageCol = -1
 
-            for (i in 0 until headersArr.length()) {
-                val h = headersArr.optString(i, "").trim().lowercase(Locale.US)
-                if (h.contains("mac") || h.contains("ماك")) macCol = i
-                else if (h.contains("الحصة") || h.contains("حصة") || h.contains("limit") || h.contains("quota")) quotaCol = i
-                else if (h.contains("الاستخدام") || h.contains("استخدام") || h.contains("used") || h.contains("usage") || h.contains("current") || h.contains("الحالي")) usageCol = i
-                else if (h.contains("اسم") || h.contains("name") || h.contains("host") || h.contains("جهاز")) nameCol = i
+            fun detectColumns(labels: List<String>) {
+                for (i in labels.indices) {
+                    val h = labels[i].trim().lowercase(Locale.US)
+                    if (h.contains("mac") || h.contains("ماك")) macCol = i
+                    else if (h.contains("الحصة") || h.contains("حصة") || h.contains("limit") || h.contains("quota")) quotaCol = i
+                    else if (h.contains("الاستخدام") || h.contains("استخدام") || h.contains("used") || h.contains("usage") || h.contains("current") || h.contains("الحالي")) usageCol = i
+                    else if (h.contains("اسم") || h.contains("name") || h.contains("host") || h.contains("جهاز")) nameCol = i
+                }
             }
 
-            for (r in 0 until rowsArr.length()) {
+            if (headersArr.length() > 0) {
+                detectColumns((0 until headersArr.length()).map { headersArr.optString(it, "") })
+            }
+
+            var startRow = 0
+            if (macCol == -1 && rowsArr.length() > 0) {
+                val firstRow = rowsArr.optJSONArray(0)
+                if (firstRow != null) {
+                    val firstCells = (0 until firstRow.length()).map { firstRow.optString(it, "") }
+                    val hasMacInFirst = firstCells.any { MAC_REGEX.containsMatchIn(it.replace(Regex("\\s+"), "")) }
+                    if (!hasMacInFirst) {
+                        detectColumns(firstCells)
+                        startRow = 1
+                    }
+                }
+            }
+
+            for (r in startRow until rowsArr.length()) {
                 val row = rowsArr.optJSONArray(r) ?: continue
                 if (row.length() < 2) continue
 
@@ -115,6 +139,8 @@ object UniversalTrafficParser {
                     val compactedUsage = cells[usageCol].replace(Regex("\\s+"), "")
                     if (UNIT_SIZE_REGEX.containsMatchIn(compactedUsage)) {
                         usageBytes = parseHumanSizeToBytes(compactedUsage)
+                    } else if (compactedUsage == "0" || compactedUsage == "0.0" || compactedUsage == "0.00") {
+                        usageBytes = 0L
                     }
                 }
 
@@ -321,7 +347,8 @@ object UniversalTrafficParser {
                 val k = keys.next()
                 val kl = k.lowercase(Locale.US)
                 if (QUOTA_KEYS_LOWER.any { kl.contains(it) }) continue
-                if (kl.contains("used") || kl.contains("usage") || kl.contains("cur_") || kl.contains("current_") || kl.contains("flux") || kl.contains("flow") || kl.contains("traffic") || kl.contains("byte")) {
+                if (NON_TRAFFIC_KEYS_LOWER.any { kl.contains(it) }) continue
+                if (kl.contains("used") || kl.contains("usage") || kl.contains("flux") || kl.contains("flow") || kl.contains("traffic") || kl.contains("byte")) {
                     val parsed = parseJsonFieldValue(obj, k)
                     if (parsed != null) {
                         dynTotalPair = parsed
@@ -450,7 +477,7 @@ object UniversalTrafficParser {
             is Number -> {
                 val numVal = raw.toDouble()
                 if (numVal < 0.0) return null
-                val unitKey = listOf("${key}_unit", "used_unit", "cur_unit", "unit").firstOrNull { obj.has(it) }
+                val unitKey = listOf("${key}_unit", "used_unit", "cur_unit").firstOrNull { obj.has(it) }
                 val unitStr = if (unitKey != null) obj.optString(unitKey, "").trim() else ""
                 if (unitStr.isNotEmpty() && UNIT_SIZE_REGEX.containsMatchIn("1$unitStr")) {
                     Pair(parseHumanSizeToBytes("$numVal$unitStr"), true)

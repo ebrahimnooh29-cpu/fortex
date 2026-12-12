@@ -17,7 +17,7 @@
             android:id="@+id/tvItemName"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="12dp"
+            android:layout_marginEnd="10dp"
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
@@ -50,7 +50,7 @@
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
         android:layout_height="6dp"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="7dp"
         android:max="100"
         android:progress="35"
         android:progressTint="@color/accent_emerald" />
@@ -66,18 +66,31 @@
             android:id="@+id/tvItemDetails"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="8dp"
+            android:layout_marginEnd="6dp"
             android:layout_weight="1"
-            android:text="عداد المودم: 1.45 GB | النسبة: 35%"
+            android:text="اليوم: 120 MB | النسبة: 35%"
             android:textColor="@color/text_muted"
             android:textSize="11sp" />
+
+        <TextView
+            android:id="@+id/tvItemLiveBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="5dp"
+            android:background="@drawable/bg_badge_live"
+            android:paddingHorizontal="7dp"
+            android:paddingVertical="2dp"
+            android:text="🔥 +5.2 MB"
+            android:textColor="@color/accent_cyan"
+            android:textSize="10sp"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/tvItemResetsBadge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:background="@drawable/bg_badge_reset"
-            android:paddingHorizontal="8dp"
+            android:paddingHorizontal="7dp"
             android:paddingVertical="2dp"
             android:text="إنقاذ تصفير: 2"
             android:textColor="@color/accent_amber"

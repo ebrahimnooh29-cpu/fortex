@@ -58,7 +58,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:hint="رابط صفحة الاستهلاك في المتصفح (اختياري للانتقال التلقائي)"
+                android:hint="رابط صفحة الاستهلاك في المتصفح (اختياري)"
                 android:inputType="textUri"
                 android:textColor="@color/text_primary"
                 android:textColorHint="@color/text_muted" />
@@ -78,7 +78,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:hint="كلمة مرور المودم (تُستخدم للدخول التلقائي)"
+                android:hint="كلمة مرور المودم (تُستخدم للدخول وتجديد الجلسة تلقائياً)"
                 android:inputType="textPassword"
                 android:textColor="@color/text_primary"
                 android:textColorHint="@color/text_muted" />
@@ -89,7 +89,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:checked="true"
-                android:text="تفعيل الدخول التلقائي في المتصفح الذكي"
+                android:text="تفعيل الدخول وتجديد الجلسة تلقائياً في الخلفية"
                 android:textColor="@color/text_primary"
                 android:textSize="13sp" />
 
@@ -108,7 +108,17 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:hint="الحد الأقصى للسرعة المنطقية MB/s لرفض القفزات (50)"
+                android:hint="الحد الأقصى للسرعة المنطقية MB/s (الموصى به: 15)"
+                android:inputType="number"
+                android:textColor="@color/text_primary"
+                android:textColorHint="@color/text_muted" />
+
+            <EditText
+                android:id="@+id/etMaxSingleJumpMb"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:hint="سقف القفزة الواحدة المسموح به MB (افتراضي: 500)"
                 android:inputType="number"
                 android:textColor="@color/text_primary"
                 android:textColorHint="@color/text_muted" />
@@ -125,7 +135,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="إعدادات الباقة وحساب التكلفة العادل"
+                android:text="إعدادات الباقة وحساب التكلفة والتنبيهات"
                 android:textColor="@color/accent_emerald"
                 android:textStyle="bold" />
 
@@ -156,6 +166,16 @@
                 android:layout_marginTop="8dp"
                 android:hint="العملة (مثال: ريال)"
                 android:inputType="text"
+                android:textColor="@color/text_primary"
+                android:textColorHint="@color/text_muted" />
+
+            <EditText
+                android:id="@+id/etHourlyAlertMb"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:hint="تنبيه استهلاك جهاز خلال ساعة MB (0 = إيقاف، مثال: 500)"
+                android:inputType="number"
                 android:textColor="@color/text_primary"
                 android:textColorHint="@color/text_muted" />
         </LinearLayout>

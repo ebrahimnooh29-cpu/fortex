@@ -131,7 +131,7 @@ class BrowserFragment : Fragment() {
                         val now = System.currentTimeMillis()
                         if (now - lastAutoLoginAttemptAt > 6000L) {
                             lastAutoLoginAttemptAt = now
-                            webView.postDelayed({ attemptAutoLogin(silent = true) }, 700L)
+                            webView.postDelayed({ attemptAutoLogin(silent = true) }, 650L)
                         }
                     }
                 }
@@ -141,7 +141,7 @@ class BrowserFragment : Fragment() {
                         hasRedirectedAfterLogin = true
                         webView.postDelayed({
                             if (isAdded) webView.loadUrl(currentCfg.usagePageUrl)
-                        }, 900L)
+                        }, 850L)
                     }
                 }
             }

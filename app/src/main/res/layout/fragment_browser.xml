@@ -124,7 +124,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="يدعم الدخول التلقائي بكلمة المرور المحفوظة في الإعدادات ويبقى مفتوحاً عند التنقل بين التبويبات."
+            android:text="يقوم الحارس أيضاً بتجديد الجلسة تلقائياً في الخلفية عند انتهائها دون الحاجة لفتح هذه الصفحة."
             android:textColor="@color/text_secondary"
             android:textSize="11sp" />
     </LinearLayout>

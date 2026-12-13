@@ -1,245 +1,273 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg_dark"
-    android:padding="14dp">
+    android:background="@color/bg_dark">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical">
+        android:orientation="vertical"
+        android:padding="14dp">
 
         <TextView
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="إعدادات مودم فورتكس والباقة"
+            android:text="إعدادات FortexGuard v2.3"
             android:textColor="@color/text_primary"
-            android:textSize="18sp"
+            android:textSize="20sp"
             android:textStyle="bold" />
 
-        <LinearLayout
+        <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:background="@drawable/bg_card"
-            android:orientation="vertical"
-            android:padding="14dp">
+            app:cardBackgroundColor="@color/card_dark"
+            app:cardCornerRadius="12dp"
+            app:strokeColor="@color/card_stroke"
+            app:strokeWidth="1dp">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="اتصال المودم والدخول التلقائي"
-                android:textColor="@color/accent_cyan"
-                android:textStyle="bold" />
-
-            <EditText
-                android:id="@+id/etBaseUrl"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:hint="عنوان المودم (http://mobile.router أو http://192.168.8.1)"
-                android:inputType="textUri"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_muted" />
+                android:orientation="vertical"
+                android:padding="12dp">
 
-            <EditText
-                android:id="@+id/etCustomEndpoint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:hint="رابط API مخصص (فارغ = الاكتشاف الذكي لفورتكس)"
-                android:inputType="textUri"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_muted" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="مصدر مراقبة الاستهلاك"
+                    android:textColor="@color/accent_cyan"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
 
-            <EditText
-                android:id="@+id/etUsagePageUrl"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:hint="رابط صفحة الاستهلاك في المتصفح (اختياري)"
-                android:inputType="textUri"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_muted" />
+                <RadioGroup
+                    android:id="@+id/rgMonitorMode"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
 
-            <EditText
-                android:id="@+id/etModemUser"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:hint="اسم مستخدم المودم (غالباً admin)"
-                android:inputType="text"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_muted" />
+                    <RadioButton
+                        android:id="@+id/rbModeModem"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="وضع المودم"
+                        android:textColor="@color/text_primary" />
 
-            <EditText
-                android:id="@+id/etModemPass"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:hint="كلمة مرور المودم (تُستخدم للدخول وتجديد الجلسة تلقائياً)"
-                android:inputType="textPassword"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_muted" />
+                    <RadioButton
+                        android:id="@+id/rbModeHotspot"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="نقطة البث (Hotspot)"
+                        android:textColor="@color/text_primary" />
+                </RadioGroup>
 
-            <CheckBox
-                android:id="@+id/cbAutoLogin"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:checked="true"
-                android:text="تفعيل الدخول وتجديد الجلسة تلقائياً في الخلفية"
-                android:textColor="@color/text_primary"
-                android:textSize="13sp" />
+                <LinearLayout
+                    android:id="@+id/hotspotSettingsContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="vertical"
+                    android:visibility="gone">
 
-            <EditText
-                android:id="@+id/etIntervalSec"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:hint="فاصل الفحص بالثواني (مثال: 30 أو 60)"
-                android:inputType="number"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_muted" />
+                    <TextView
+                        android:id="@+id/tvHotspotHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="يقيس إجمالي استهلاك نقطة البث بدقة بالبايت عبر NetworkStatsManager بدون روت، أو لكل جهاز عند تفعيل خيار الروت."
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp" />
 
-            <EditText
-                android:id="@+id/etMaxSpeedMBps"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:hint="الحد الأقصى للسرعة المنطقية MB/s (الموصى به: 15)"
-                android:inputType="number"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_muted" />
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnGrantUsageAccess"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="منح صلاحية قياس نقطة البث (Usage Access)" />
 
-            <EditText
-                android:id="@+id/etMaxSingleJumpMb"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:hint="سقف القفزة الواحدة المسموح به MB (افتراضي: 500)"
-                android:inputType="number"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_muted" />
-        </LinearLayout>
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/swRootPerDevice"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="تفصيل كل جهاز متصل عبر Root (اختياري)"
+                        android:textColor="@color/text_primary" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
 
-        <LinearLayout
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/modemSettingsContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:background="@drawable/bg_card"
-            android:orientation="vertical"
-            android:padding="14dp">
+            app:cardBackgroundColor="@color/card_dark"
+            app:cardCornerRadius="12dp"
+            app:strokeColor="@color/card_stroke"
+            app:strokeWidth="1dp">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="إعدادات الباقة وحساب التكلفة والتنبيهات"
-                android:textColor="@color/accent_emerald"
-                android:textStyle="bold" />
-
-            <EditText
-                android:id="@+id/etQuotaGb"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:hint="حجم الباقة بالجيجابايت (مثال: 30)"
-                android:inputType="numberDecimal"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_muted" />
+                android:orientation="vertical"
+                android:padding="12dp">
 
-            <EditText
-                android:id="@+id/etPackageCost"
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="إعدادات راوتر فورتكس (المودم)"
+                    android:textColor="@color/accent_cyan"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:hint="رابط صفحة المودم">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/etRouterUrl"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="textUri" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:hint="رابط API الإحصائيات">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/etApiUrl"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="textUri" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:hint="كلمة مرور المودم (للدخول التلقائي)">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/etRouterPassword"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="textPassword" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.switchmaterial.SwitchMaterial
+                    android:id="@+id/swThrottleBrowser"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="تقييد التقاط المتصفح الذكي بوقت الحارس (لتقليل التحديث السريع)"
+                    android:textColor="@color/text_primary" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            app:cardBackgroundColor="@color/card_dark"
+            app:cardCornerRadius="12dp"
+            app:strokeColor="@color/card_stroke"
+            app:strokeWidth="1dp">
+
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:hint="سعر الباقة الإجمالي (مثال: 6000)"
-                android:inputType="numberDecimal"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_muted" />
+                android:orientation="vertical"
+                android:padding="12dp">
 
-            <EditText
-                android:id="@+id/etCurrency"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:hint="العملة (مثال: ريال)"
-                android:inputType="text"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_muted" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="الحارس والباقة والتنبيهات"
+                    android:textColor="@color/accent_cyan"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
 
-            <EditText
-                android:id="@+id/etHourlyAlertMb"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:hint="تنبيه استهلاك جهاز خلال ساعة MB (0 = إيقاف، مثال: 500)"
-                android:inputType="number"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_muted" />
-        </LinearLayout>
+                <com.google.android.material.textfield.TextInputLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:hint="فاصل فحص الحارس (بالثواني - ينصح بـ 30 أو 60)">
 
-        <Button
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/etIntervalSec"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="number" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:hint="حجم الباقة الكلي (GB)">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/etPackageGb"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="numberDecimal" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:hint="سعر الباقة">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/etPackagePrice"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="numberDecimal" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:hint="نسبة التنبيه الحرج (%)">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/etAlertThreshold"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="number" />
+                </com.google.android.material.textfield.TextInputLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnSaveSettings"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="52dp"
             android:layout_marginTop="14dp"
-            android:backgroundTint="@color/accent_emerald"
-            android:text="حفظ الإعدادات"
-            android:textColor="#04130D"
+            android:text="حفظ الإعدادات وتطبيق الوضع"
+            android:textSize="15sp"
             android:textStyle="bold" />
 
-        <LinearLayout
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnResetModeData"
+            style="@style/Widget.Material3.Button.OutlinedButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:background="@drawable/bg_card"
-            android:orientation="vertical"
-            android:padding="14dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="الاستقرار والنسخ الاحتياطي وإدارة الدورة"
-                android:textColor="@color/accent_amber"
-                android:textStyle="bold" />
-
-            <Button
-                android:id="@+id/btnBatteryExempt"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:backgroundTint="@color/surface_elevated"
-                android:text="استثناء التطبيق من إيقاف البطارية (مهم جداً)"
-                android:textColor="@color/text_primary" />
-
-            <Button
-                android:id="@+id/btnExportBackup"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:backgroundTint="@color/surface_elevated"
-                android:text="تصدير نسخة احتياطية (نسخ JSON)"
-                android:textColor="@color/accent_cyan" />
-
-            <Button
-                android:id="@+id/btnImportBackup"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:backgroundTint="@color/surface_elevated"
-                android:text="استرجاع نسخة احتياطية (لصق JSON)"
-                android:textColor="@color/accent_emerald" />
-
-            <Button
-                android:id="@+id/btnResetNewCycle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:backgroundTint="#33EF4444"
-                android:text="بدء دورة باقة جديدة (تصفير التراكمي)"
-                android:textColor="@color/accent_red" />
-        </LinearLayout>
+            android:layout_marginTop="10dp"
+            android:layout_marginBottom="20dp"
+            android:text="تصفير بيانات الوضع الحالي"
+            android:textColor="@color/accent_red" />
     </LinearLayout>
 </ScrollView>

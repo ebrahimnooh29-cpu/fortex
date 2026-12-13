@@ -1,8 +1,8 @@
-name: Build FortexGuard APK
+name: Build FortexGuard v2.3 APK
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
@@ -10,11 +10,11 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
@@ -22,36 +22,43 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.5'
+          gradle-version: '8.7'
 
       - name: Decode Optional Signing Keystore
+        id: signing
         env:
           FG_KEYSTORE_BASE64: ${{ secrets.FG_KEYSTORE_BASE64 }}
+          FG_STORE_PASSWORD: ${{ secrets.FG_STORE_PASSWORD }}
+          FG_KEY_ALIAS: ${{ secrets.FG_KEY_ALIAS }}
+          FG_KEY_PASSWORD: ${{ secrets.FG_KEY_PASSWORD }}
         run: |
-          if [ -n "$FG_KEYSTORE_BASE64" ]; then
-            echo "$FG_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/fortexguard-release.jks"
-            echo "FG_KEYSTORE_PATH=$RUNNER_TEMP/fortexguard-release.jks" >> "$GITHUB_ENV"
+          if [ -n "$FG_KEYSTORE_BASE64" ] && [ -n "$FG_STORE_PASSWORD" ] && [ -n "$FG_KEY_ALIAS" ] && [ -n "$FG_KEY_PASSWORD" ]; then
+            echo "$FG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > app/fortexguard-release.jks
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "Signing keystore decoded successfully."
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "Signing secrets not configured; building debug APK."
           fi
 
-      - name: Build Debug APK
+      - name: Build Signed Release APK
+        if: steps.signing.outputs.signed == 'true'
         env:
           FG_STORE_PASSWORD: ${{ secrets.FG_STORE_PASSWORD }}
           FG_KEY_ALIAS: ${{ secrets.FG_KEY_ALIAS }}
           FG_KEY_PASSWORD: ${{ secrets.FG_KEY_PASSWORD }}
-        run: gradle assembleDebug --no-daemon --stacktrace
-
-      - name: Remove Temporary Keystore
-        if: always()
-        run: rm -f "$RUNNER_TEMP/fortexguard-release.jks"
-
-      - name: Rename APK
         run: |
-          mkdir -p release-output
-          cp app/build/outputs/apk/debug/app-debug.apk release-output/FortexGuard-v2.2.apk
+          gradle assembleRelease --no-daemon --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk FortexGuard-v2.3.apk
 
-      - name: Upload FortexGuard APK Artifact
+      - name: Build Debug APK (Fallback)
+        if: steps.signing.outputs.signed != 'true'
+        run: |
+          gradle assembleDebug --no-daemon --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk FortexGuard-v2.3-debug.apk
+
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: FortexGuard-APK
-          path: release-output/FortexGuard-v2.2.apk
-          retention-days: 30
+          name: FortexGuard-v2.3-APK
+          path: FortexGuard-v2.3*.apk

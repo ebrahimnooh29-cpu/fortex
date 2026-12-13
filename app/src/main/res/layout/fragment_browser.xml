@@ -5,132 +5,56 @@
     android:background="@color/bg_dark"
     android:orientation="vertical">
 
+    <TextView
+        android:id="@+id/tvHotspotNotice"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#3A2811"
+        android:padding="10dp"
+        android:text="تنبيه: التطبيق يعمل حالياً في «وضع نقطة البث». المتصفح الذكي مخصص لوضع المودم."
+        android:textColor="@color/accent_amber"
+        android:textSize="12sp"
+        android:visibility="gone" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/surface_card"
-        android:orientation="vertical"
-        android:padding="10dp">
+        android:background="@color/card_dark"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="8dp">
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnReload"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:layout_marginEnd="6dp"
+            android:text="تحديث"
+            android:textSize="12sp" />
 
-            <EditText
-                android:id="@+id/etBrowserUrl"
-                android:layout_width="0dp"
-                android:layout_height="40dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_card"
-                android:hint="http://mobile.router"
-                android:inputType="textUri"
-                android:paddingHorizontal="10dp"
-                android:text="http://mobile.router"
-                android:textColor="@color/text_primary"
-                android:textSize="13sp" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnReadTable"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="0dp"
+            android:layout_height="38dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:text="قراءة الجدول"
+            android:textSize="12sp" />
 
-            <Button
-                android:id="@+id/btnBrowserGo"
-                android:layout_width="wrap_content"
-                android:layout_height="40dp"
-                android:layout_marginStart="6dp"
-                android:backgroundTint="@color/accent_cyan"
-                android:text="فتح"
-                android:textColor="#041317"
-                android:textStyle="bold" />
-
-            <Button
-                android:id="@+id/btnBrowserReload"
-                android:layout_width="wrap_content"
-                android:layout_height="40dp"
-                android:layout_marginStart="4dp"
-                android:backgroundTint="@color/surface_elevated"
-                android:text="↻"
-                android:textColor="@color/text_primary"
-                android:textSize="16sp" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/btnScrapeDom"
-                android:layout_width="0dp"
-                android:layout_height="36dp"
-                android:layout_weight="1"
-                android:backgroundTint="@color/accent_emerald"
-                android:text="قراءة الجدول"
-                android:textColor="#04130D"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-
-            <Button
-                android:id="@+id/btnAutoBrowserWatch"
-                android:layout_width="0dp"
-                android:layout_height="36dp"
-                android:layout_marginStart="5dp"
-                android:layout_weight="1"
-                android:backgroundTint="@color/surface_elevated"
-                android:text="تلقائي: إيقاف"
-                android:textColor="@color/accent_cyan"
-                android:textSize="11sp" />
-
-            <Button
-                android:id="@+id/btnCapturedApis"
-                android:layout_width="0dp"
-                android:layout_height="36dp"
-                android:layout_marginStart="5dp"
-                android:layout_weight="1"
-                android:backgroundTint="@color/surface_elevated"
-                android:text="الروابط (0)"
-                android:textColor="@color/accent_amber"
-                android:textSize="11sp" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="5dp"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/btnAutoLoginNow"
-                android:layout_width="0dp"
-                android:layout_height="34dp"
-                android:layout_weight="1"
-                android:backgroundTint="@color/surface_elevated"
-                android:text="دخول تلقائي الآن"
-                android:textColor="@color/accent_emerald"
-                android:textSize="11sp" />
-
-            <Button
-                android:id="@+id/btnGoUsagePage"
-                android:layout_width="0dp"
-                android:layout_height="34dp"
-                android:layout_marginStart="6dp"
-                android:layout_weight="1"
-                android:backgroundTint="@color/surface_elevated"
-                android:text="فتح صفحة الاستهلاك"
-                android:textColor="@color/accent_cyan"
-                android:textSize="11sp" />
-        </LinearLayout>
-
-        <TextView
-            android:id="@+id/tvBrowserHint"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="يقوم الحارس أيضاً بتجديد الجلسة تلقائياً في الخلفية عند انتهائها دون الحاجة لفتح هذه الصفحة."
-            android:textColor="@color/text_secondary"
-            android:textSize="11sp" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnAutoRead"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="38dp"
+            android:layout_weight="1"
+            android:text="تلقائي: إيقاف"
+            android:textSize="12sp" />
     </LinearLayout>
 
     <WebView
-        android:id="@+id/modemWebView"
+        android:id="@+id/webView"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1" />

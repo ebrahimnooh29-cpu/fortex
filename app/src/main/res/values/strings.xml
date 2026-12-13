@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">حارس فورتكس</string>
-    <string name="nav_dashboard">الإحصائيات</string>
-    <string name="nav_browser">المتصفح الذكي</string>
-    <string name="nav_audit">سجل الدقة</string>
-    <string name="nav_settings">الإعدادات</string>
+    <string name="app_name">FortexGuard</string>
+    <string name="tab_stats">الإحصائيات</string>
+    <string name="tab_browser">المتصفح الذكي</string>
+    <string name="tab_logs">سجل الدقة</string>
+    <string name="tab_settings">الإعدادات</string>
 </resources>

@@ -1,2 +1,4 @@
 -keepattributes *Annotation*
--keep class com.fortex.guard.** { *; }
+-keepclassmembers class com.yasser.fortexguard.ui.BrowserFragment$SnifferBridge {
+    @android.webkit.JavascriptInterface <methods>;
+}

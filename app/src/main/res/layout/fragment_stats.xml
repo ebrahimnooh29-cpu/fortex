@@ -19,7 +19,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="FortexGuard v2.3"
+            android:text="FortexGuard v2.3.1"
             android:textColor="@color/text_primary"
             android:textSize="20sp"
             android:textStyle="bold" />
@@ -38,6 +38,23 @@
             android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/tvHotspotStateBanner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:background="@drawable/bg_badge_amber"
+        android:gravity="center"
+        android:paddingStart="10dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="6dp"
+        android:text="نقطة البث متوقفة حالياً — الحساب متوقف تلقائياً لحين تفعيلها"
+        android:textColor="@color/accent_amber"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
 
     <com.google.android.material.card.MaterialCardView
         android:layout_width="match_parent"
@@ -216,7 +233,7 @@
         android:layout_height="wrap_content"
         android:gravity="center"
         android:padding="24dp"
-        android:text="لا توجد قراءات بعد لهذا الوضع.\nاضغط «فحص الآن» أو افتح المتصفح الذكي."
+        android:text="لا توجد قراءات بعد لهذا الوضع.\nاضغط «فحص الآن» بعد تشغيل نقطة البث أو الاتصال بالمودم."
         android:textColor="@color/text_secondary"
         android:visibility="gone" />
 

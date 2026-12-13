@@ -33,7 +33,8 @@ data class UnifiedDeviceReading(
     val hostname: String,
     val currentUsageBytes: Long,
     val quotaBytes: Long = 0L,
-    val isApproximate: Boolean = false
+    val isApproximate: Boolean = false,
+    val baselineStartsAtZero: Boolean = false
 )
 
 data class DeviceRecord(

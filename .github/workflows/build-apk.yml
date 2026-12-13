@@ -1,4 +1,4 @@
-name: Build FortexGuard v2.3 APK
+name: Build FortexGuard v2.3.1 APK
 
 on:
   push:
@@ -49,16 +49,16 @@ jobs:
           FG_KEY_PASSWORD: ${{ secrets.FG_KEY_PASSWORD }}
         run: |
           gradle assembleRelease --no-daemon --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk FortexGuard-v2.3.apk
+          cp app/build/outputs/apk/release/app-release.apk FortexGuard-v2.3.1.apk
 
       - name: Build Debug APK (Fallback)
         if: steps.signing.outputs.signed != 'true'
         run: |
           gradle assembleDebug --no-daemon --stacktrace
-          cp app/build/outputs/apk/debug/app-debug.apk FortexGuard-v2.3-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk FortexGuard-v2.3.1-debug.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: FortexGuard-v2.3-APK
-          path: FortexGuard-v2.3*.apk
+          name: FortexGuard-v2.3.1-APK
+          path: FortexGuard-v2.3.1*.apk

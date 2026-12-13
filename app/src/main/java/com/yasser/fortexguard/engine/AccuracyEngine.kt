@@ -42,13 +42,14 @@ class AccuracyEngine(
             val existing = db.getDevice(key, mode)
 
             if (existing == null) {
+                val initialTotal = if (reading.baselineStartsAtZero) 0L else raw
                 val baseline = DeviceRecord(
                     deviceKey = key,
                     sourceMode = mode.key,
                     hostname = reading.hostname,
                     personName = "",
                     lastRawTotal = raw,
-                    totalBytes = raw,
+                    totalBytes = initialTotal,
                     todayTotalBytes = 0L,
                     dayKey = today,
                     lastDeltaBytes = 0L,
@@ -62,7 +63,7 @@ class AccuracyEngine(
                 db.upsertDevice(baseline)
                 db.insertLog(
                     "BASELINE",
-                    "[$sourceTag] تثبيت خط أساس ${baseline.displayTitle()}: ${FormatUtils.formatBytes(raw)}"
+                    "[$sourceTag] تثبيت خط أساس ${baseline.displayTitle()} (خام: ${FormatUtils.formatBytes(raw)} • بداية: ${FormatUtils.formatBytes(initialTotal)})"
                 )
                 updatedCount++
                 continue
@@ -120,9 +121,63 @@ class AccuracyEngine(
                 }
 
                 else -> {
+                    // Prevent inflation when OS counters (NetworkStatsManager) experience minor backward jitter.
+                    // A genuine reset only happens when the counter drops by more than 50% (e.g. router reboot / iptables flush).
+                    val isMinorJitter = (existing.lastRawTotal > 0L && raw >= (existing.lastRawTotal / 2L))
+                    if (isMinorJitter) {
+                        db.upsertDevice(
+                            existing.copy(
+                                hostname = host,
+                                quotaBytes = quota,
+                                todayTotalBytes = baseToday,
+                                dayKey = today,
+                                pendingDropRaw = -1L,
+                                pendingDropCount = 0,
+                                updatedAt = now
+                            )
+                        )
+                        continue
+                    }
+
+                    // For HOTSPOT_TOTAL (monthly OS counter), never re-add the full raw value on drop — resync baseline cleanly.
+                    if (key == "HOTSPOT_TOTAL") {
+                        val nextCount = existing.pendingDropCount + 1
+                        if (nextCount >= 2) {
+                            db.upsertDevice(
+                                existing.copy(
+                                    hostname = host,
+                                    lastRawTotal = raw,
+                                    todayTotalBytes = baseToday,
+                                    dayKey = today,
+                                    pendingDropRaw = -1L,
+                                    pendingDropCount = 0,
+                                    updatedAt = now
+                                )
+                            )
+                            db.insertLog(
+                                "SYSTEM",
+                                "[$sourceTag] إعادة معايرة عداد نقطة البث دون تضخيم (إلى ${FormatUtils.formatBytes(raw)})"
+                            )
+                        } else {
+                            db.upsertDevice(
+                                existing.copy(
+                                    pendingDropRaw = raw,
+                                    pendingDropCount = nextCount,
+                                    updatedAt = now
+                                )
+                            )
+                        }
+                        continue
+                    }
+
+                    // Genuine reset for Modem or Root iptables per-device counters (requires 2 consecutive drops > 50%)
                     val nextCount = existing.pendingDropCount + 1
                     if (nextCount >= 2) {
-                        val rescuedDelta = raw
+                        val elapsedSec = ((now - existing.updatedAt) / 1000L).coerceAtLeast(1L)
+                        val maxRescuable = (elapsedSec * MAX_REASONABLE_SPEED_BYTES_PER_SEC)
+                            .coerceAtLeast(50L * 1024L * 1024L)
+                        val rescuedDelta = if (raw <= maxRescuable) raw else 0L
+
                         val updated = existing.copy(
                             hostname = host,
                             quotaBytes = quota,

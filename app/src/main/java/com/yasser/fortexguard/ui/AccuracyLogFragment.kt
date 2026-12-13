@@ -91,7 +91,7 @@ class LogAdapter : RecyclerView.Adapter<LogAdapter.VH>() {
         val colorRes = when (item.tag) {
             "RESET" -> R.color.accent_green
             "GLITCH", "ALERT" -> R.color.accent_red
-            "BASELINE", "HOTSPOT" -> R.color.accent_amber
+            "BASELINE", "HOTSPOT", "HOTSPOT_ROOT" -> R.color.accent_amber
             else -> R.color.accent_cyan
         }
         holder.tvTag.setTextColor(ContextCompat.getColor(holder.itemView.context, colorRes))

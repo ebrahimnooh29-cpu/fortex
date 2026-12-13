@@ -61,6 +61,10 @@ class AppPrefs(context: Context) {
         get() = prefs.getBoolean("is_guard_running", false)
         set(value) = prefs.edit().putBoolean("is_guard_running", value).apply()
 
+    var isHotspotCurrentlyActive: Boolean
+        get() = prefs.getBoolean("is_hotspot_currently_active", false)
+        set(value) = prefs.edit().putBoolean("is_hotspot_currently_active", value).apply()
+
     var lastSyncAt: Long
         get() = prefs.getLong("last_sync_at", 0L)
         set(value) = prefs.edit().putLong("last_sync_at", value).apply()

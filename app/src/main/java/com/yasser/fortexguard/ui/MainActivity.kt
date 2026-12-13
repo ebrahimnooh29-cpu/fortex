@@ -13,11 +13,11 @@ import com.yasser.fortexguard.R
 
 class MainActivity : AppCompatActivity() {
 
-    private val statsFragment = StatsFragment()
-    private val browserFragment = BrowserFragment()
-    private val logsFragment = AccuracyLogFragment()
-    private val settingsFragment = SettingsFragment()
-    private var activeFragment: Fragment = statsFragment
+    private lateinit var statsFragment: Fragment
+    private lateinit var browserFragment: Fragment
+    private lateinit var logsFragment: Fragment
+    private lateinit var settingsFragment: Fragment
+    private var activeTag: String = TAG_STATS
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -25,34 +25,72 @@ class MainActivity : AppCompatActivity() {
 
         requestNotificationPermissionIfNeeded()
 
-        if (savedInstanceState == null) {
-            supportFragmentManager.beginTransaction()
-                .add(R.id.fragmentContainer, settingsFragment, "settings").hide(settingsFragment)
-                .add(R.id.fragmentContainer, logsFragment, "logs").hide(logsFragment)
-                .add(R.id.fragmentContainer, browserFragment, "browser").hide(browserFragment)
-                .add(R.id.fragmentContainer, statsFragment, "stats")
-                .commit()
+        activeTag = savedInstanceState?.getString(KEY_ACTIVE_TAG) ?: TAG_STATS
+
+        // Always reuse FragmentManager-managed instances on Activity recreation to prevent tab-switch freezes
+        statsFragment = supportFragmentManager.findFragmentByTag(TAG_STATS) ?: StatsFragment()
+        browserFragment = supportFragmentManager.findFragmentByTag(TAG_BROWSER) ?: BrowserFragment()
+        logsFragment = supportFragmentManager.findFragmentByTag(TAG_LOGS) ?: AccuracyLogFragment()
+        settingsFragment = supportFragmentManager.findFragmentByTag(TAG_SETTINGS) ?: SettingsFragment()
+
+        val tx = supportFragmentManager.beginTransaction()
+        if (!statsFragment.isAdded) tx.add(R.id.fragmentContainer, statsFragment, TAG_STATS)
+        if (!browserFragment.isAdded) tx.add(R.id.fragmentContainer, browserFragment, TAG_BROWSER)
+        if (!logsFragment.isAdded) tx.add(R.id.fragmentContainer, logsFragment, TAG_LOGS)
+        if (!settingsFragment.isAdded) tx.add(R.id.fragmentContainer, settingsFragment, TAG_SETTINGS)
+
+        val all = mapOf(
+            TAG_STATS to statsFragment,
+            TAG_BROWSER to browserFragment,
+            TAG_LOGS to logsFragment,
+            TAG_SETTINGS to settingsFragment
+        )
+        all.forEach { (tag, frag) ->
+            if (tag == activeTag) tx.show(frag) else tx.hide(frag)
         }
+        tx.commitNowAllowingStateLoss()
 
         val bottomNav = findViewById<BottomNavigationView>(R.id.bottomNav)
+        bottomNav.selectedItemId = when (activeTag) {
+            TAG_BROWSER -> R.id.nav_browser
+            TAG_LOGS -> R.id.nav_logs
+            TAG_SETTINGS -> R.id.nav_settings
+            else -> R.id.nav_stats
+        }
+
         bottomNav.setOnItemSelectedListener { item ->
-            val target = when (item.itemId) {
-                R.id.nav_stats -> statsFragment
-                R.id.nav_browser -> browserFragment
-                R.id.nav_logs -> logsFragment
-                R.id.nav_settings -> settingsFragment
-                else -> statsFragment
+            val targetTag = when (item.itemId) {
+                R.id.nav_stats -> TAG_STATS
+                R.id.nav_browser -> TAG_BROWSER
+                R.id.nav_logs -> TAG_LOGS
+                R.id.nav_settings -> TAG_SETTINGS
+                else -> TAG_STATS
             }
-            if (target != activeFragment) {
-                supportFragmentManager.beginTransaction()
-                    .hide(activeFragment)
-                    .show(target)
-                    .commit()
-                activeFragment = target
-            }
-            (target as? RefreshableTab)?.onTabSelectedRefresh()
+            switchToTab(targetTag)
             true
         }
+    }
+
+    private fun switchToTab(targetTag: String) {
+        val all = mapOf(
+            TAG_STATS to statsFragment,
+            TAG_BROWSER to browserFragment,
+            TAG_LOGS to logsFragment,
+            TAG_SETTINGS to settingsFragment
+        )
+        val target = all[targetTag] ?: return
+        val tx = supportFragmentManager.beginTransaction()
+        all.forEach { (tag, frag) ->
+            if (tag == targetTag) tx.show(frag) else tx.hide(frag)
+        }
+        tx.commitAllowingStateLoss()
+        activeTag = targetTag
+        (target as? RefreshableTab)?.onTabSelectedRefresh()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_ACTIVE_TAG, activeTag)
     }
 
     private fun requestNotificationPermissionIfNeeded() {
@@ -69,6 +107,14 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         }
+    }
+
+    companion object {
+        private const val KEY_ACTIVE_TAG = "active_tab_tag"
+        private const val TAG_STATS = "stats"
+        private const val TAG_BROWSER = "browser"
+        private const val TAG_LOGS = "logs"
+        private const val TAG_SETTINGS = "settings"
     }
 }
 

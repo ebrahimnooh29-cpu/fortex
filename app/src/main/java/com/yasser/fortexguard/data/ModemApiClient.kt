@@ -159,7 +159,8 @@ class ModemApiClient(
                             hostname = hostname,
                             currentUsageBytes = currentUsage.coerceAtLeast(0L),
                             quotaBytes = quota.coerceAtLeast(0L),
-                            isApproximate = false
+                            isApproximate = false,
+                            baselineStartsAtZero = false
                         )
                     )
                 }

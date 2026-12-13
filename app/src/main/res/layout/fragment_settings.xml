@@ -3,7 +3,9 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg_dark">
+    android:background="@color/bg_dark"
+    android:clipToPadding="false"
+    android:paddingBottom="36dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -14,7 +16,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="إعدادات FortexGuard v2.3"
+            android:text="إعدادات FortexGuard v2.3.1"
             android:textColor="@color/text_primary"
             android:textSize="20sp"
             android:textStyle="bold" />
@@ -78,7 +80,7 @@
                         android:id="@+id/tvHotspotHint"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="يقيس إجمالي استهلاك نقطة البث بدقة بالبايت عبر NetworkStatsManager بدون روت، أو لكل جهاز عند تفعيل خيار الروت."
+                        android:text="يحسب الاستهلاك فقط أثناء تفعيل نقطة البث ويتوقف تلقائياً عند إطفائها. مع Root يفصّل كل جهاز عبر سلسلة FORTEX_ACCT (IPv4 + IPv6)."
                         android:textColor="@color/text_secondary"
                         android:textSize="12sp" />
 
@@ -95,7 +97,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
-                        android:text="تفصيل كل جهاز متصل عبر Root (اختياري)"
+                        android:text="تفصيل كل جهاز متصل عبر Root (IPv4/IPv6 + أسماء الأجهزة)"
                         android:textColor="@color/text_primary" />
                 </LinearLayout>
             </LinearLayout>
@@ -266,7 +268,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:layout_marginBottom="20dp"
+            android:layout_marginBottom="24dp"
             android:text="تصفير بيانات الوضع الحالي"
             android:textColor="@color/accent_red" />
     </LinearLayout>

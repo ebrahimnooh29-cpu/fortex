@@ -24,6 +24,8 @@ import com.google.android.material.button.MaterialButton
 import com.yasser.fortexguard.R
 import com.yasser.fortexguard.data.AppPrefs
 import com.yasser.fortexguard.data.GuardDatabase
+import com.yasser.fortexguard.data.HotspotDataSource
+import com.yasser.fortexguard.model.MonitorMode
 import com.yasser.fortexguard.service.MonitorService
 import com.yasser.fortexguard.util.FormatUtils
 import java.util.Locale
@@ -32,8 +34,10 @@ class StatsFragment : Fragment(), RefreshableTab {
 
     private lateinit var prefs: AppPrefs
     private lateinit var db: GuardDatabase
+    private lateinit var hotspotSource: HotspotDataSource
 
     private lateinit var tvModeBadge: TextView
+    private lateinit var tvHotspotStateBanner: TextView
     private lateinit var tvGuardStatus: TextView
     private lateinit var tvLastUpdate: TextView
     private lateinit var tvTotalUsage: TextView
@@ -52,7 +56,7 @@ class StatsFragment : Fragment(), RefreshableTab {
 
     private val updateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            refreshUi()
+            if (isAdded) refreshUi()
         }
     }
 
@@ -65,8 +69,10 @@ class StatsFragment : Fragment(), RefreshableTab {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         prefs = AppPrefs(requireContext())
         db = GuardDatabase(requireContext())
+        hotspotSource = HotspotDataSource(requireContext())
 
         tvModeBadge = view.findViewById(R.id.tvModeBadge)
+        tvHotspotStateBanner = view.findViewById(R.id.tvHotspotStateBanner)
         tvGuardStatus = view.findViewById(R.id.tvGuardStatus)
         tvLastUpdate = view.findViewById(R.id.tvLastUpdate)
         tvTotalUsage = view.findViewById(R.id.tvTotalUsage)
@@ -140,8 +146,20 @@ class StatsFragment : Fragment(), RefreshableTab {
         val mode = prefs.monitorMode
         tvModeBadge.text = mode.arabicLabel
 
+        if (mode == MonitorMode.HOTSPOT) {
+            val hotspotActive = hotspotSource.isHotspotEnabled(allowRootCheck = false)
+            prefs.isHotspotCurrentlyActive = hotspotActive
+            tvHotspotStateBanner.visibility = if (hotspotActive) View.GONE else View.VISIBLE
+        } else {
+            tvHotspotStateBanner.visibility = View.GONE
+        }
+
         if (prefs.isGuardRunning) {
-            tvGuardStatus.text = "نشط • كل ${prefs.checkIntervalSec}ث"
+            if (mode == MonitorMode.HOTSPOT && !prefs.isHotspotCurrentlyActive) {
+                tvGuardStatus.text = "معلّق (النقطة مطفأة)"
+            } else {
+                tvGuardStatus.text = "نشط • كل ${prefs.checkIntervalSec}ث"
+            }
             btnToggleGuard.text = "إيقاف الحارس"
         } else {
             tvGuardStatus.text = "متوقف"
@@ -169,6 +187,9 @@ class StatsFragment : Fragment(), RefreshableTab {
 
         val tintColor = if (pct >= prefs.alertThresholdPercent) R.color.accent_red else R.color.accent_cyan
         progressPackage.progressTintList = ContextCompat.getColorStateList(requireContext(), tintColor)
+
+        btnViewDevices.alpha = if (groupByPerson) 0.65f else 1.0f
+        btnViewPersons.alpha = if (groupByPerson) 1.0f else 0.65f
 
         if (devices.isEmpty()) {
             tvEmptyState.visibility = View.VISIBLE

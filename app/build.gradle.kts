@@ -11,8 +11,8 @@ android {
         applicationId = "com.yasser.fortexguard"
         minSdk = 24
         targetSdk = 34
-        versionCode = 23
-        versionName = "2.3"
+        versionCode = 24
+        versionName = "2.3.1"
     }
 
     val keystoreFile = file("fortexguard-release.jks")

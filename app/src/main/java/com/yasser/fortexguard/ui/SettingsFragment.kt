@@ -99,7 +99,7 @@ class SettingsFragment : Fragment(), RefreshableTab {
             val mode = if (rbModeHotspot.isChecked) MonitorMode.HOTSPOT else MonitorMode.MODEM
             AlertDialog.Builder(requireContext())
                 .setTitle("تصفير البيانات")
-                .setMessage("هل تريد حذف جميع قراءات ${mode.arabicLabel} والبدء بخط أساس جديد؟")
+                .setMessage("هل تريد حذف جميع قراءات ${mode.arabicLabel} والبدء من الصفر؟")
                 .setPositiveButton("تصفير") { _, _ ->
                     db.resetModeData(mode)
                     val intent = Intent(MonitorService.ACTION_DATA_UPDATED).setPackage(requireContext().packageName)

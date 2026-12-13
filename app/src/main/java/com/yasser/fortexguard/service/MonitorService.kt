@@ -44,6 +44,7 @@ class MonitorService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var pollingJob: Job? = null
     private var wifiCallback: ConnectivityManager.NetworkCallback? = null
+    private var loggedHotspotPaused = false
 
     private lateinit var prefs: AppPrefs
     private lateinit var db: GuardDatabase
@@ -57,7 +58,7 @@ class MonitorService : Service() {
         db = GuardDatabase(applicationContext)
         engine = AccuracyEngine(applicationContext, db, prefs)
         modemClient = ModemApiClient(applicationContext, prefs, db)
-        hotspotSource = HotspotDataSource(applicationContext)
+        hotspotSource = HotspotDataSource(applicationContext, db)
         createNotificationChannel()
     }
 
@@ -78,12 +79,17 @@ class MonitorService : Service() {
                 ensureForeground()
                 serviceScope.launch {
                     performSingleCheck(manual = true)
+                    if (!prefs.isGuardRunning) {
+                        ServiceCompat.stopForeground(this@MonitorService, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                    }
                 }
                 return START_STICKY
             }
 
             ACTION_RESTART, ACTION_START, null -> {
                 prefs.isGuardRunning = true
+                loggedHotspotPaused = false
                 ensureForeground()
                 scheduleWatchdog()
                 setupWifiCallbackIfNeeded()
@@ -138,12 +144,26 @@ class MonitorService : Service() {
             }
 
             MonitorMode.HOTSPOT -> {
-                if (!hotspotSource.hasUsageStatsPermission()) {
+                val hotspotOn = hotspotSource.isHotspotEnabled(allowRootCheck = prefs.useRootPerDevice)
+                prefs.isHotspotCurrentlyActive = hotspotOn
+                if (!hotspotOn) {
+                    updateNotification("نقطة البث متوقفة • بانتظار التفعيل")
+                    if (!loggedHotspotPaused || manual) {
+                        loggedHotspotPaused = true
+                        db.insertLog("HOTSPOT", "نقطة البث غير مفعّلة حالياً — تم إيقاف الاحتساب تلقائياً")
+                    }
+                    broadcastDataUpdated()
+                    return
+                }
+                loggedHotspotPaused = false
+
+                if (!prefs.useRootPerDevice && !hotspotSource.hasUsageStatsPermission()) {
                     updateNotification("نقطة البث: يرجى منح صلاحية الوصول للاستخدام")
                     db.insertLog("HOTSPOT", "صلاحية الوصول للاستخدام (Usage Access) غير مفعلة")
                     broadcastDataUpdated()
                     return
                 }
+
                 val readings = hotspotSource.fetchReadings(useRootPerDevice = prefs.useRootPerDevice)
                 if (readings.isNotEmpty()) {
                     engine.processReadings(readings, MonitorMode.HOTSPOT, sourceTag)
@@ -226,7 +246,7 @@ class MonitorService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_shield)
-            .setContentTitle("FortexGuard v2.3")
+            .setContentTitle("FortexGuard v2.3.1")
             .setContentText(contentText)
             .setContentIntent(openIntent)
             .setOngoing(true)

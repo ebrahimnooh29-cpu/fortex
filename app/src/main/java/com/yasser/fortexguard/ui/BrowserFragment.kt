@@ -41,6 +41,7 @@ class BrowserFragment : Fragment(), RefreshableTab {
 
     private val handler = Handler(Looper.getMainLooper())
     private var lastXhrCaptureMs = 0L
+    private var hasLoadedOnce = false
 
     private val autoReadRunnable = object : Runnable {
         override fun run() {
@@ -94,6 +95,7 @@ class BrowserFragment : Fragment(), RefreshableTab {
         }
 
         btnReload.setOnClickListener {
+            hasLoadedOnce = true
             webView.loadUrl(prefs.routerBaseUrl)
         }
 
@@ -110,13 +112,17 @@ class BrowserFragment : Fragment(), RefreshableTab {
 
         updateModeBanner()
         updateAutoReadUi()
-        webView.loadUrl(prefs.routerBaseUrl)
+        // Lazy-load WebView only when the user actually switches to this tab in Modem Mode
     }
 
     override fun onTabSelectedRefresh() {
         if (!isAdded) return
         updateModeBanner()
         updateAutoReadUi()
+        if (!hasLoadedOnce && prefs.monitorMode == MonitorMode.MODEM) {
+            hasLoadedOnce = true
+            webView.loadUrl(prefs.routerBaseUrl)
+        }
     }
 
     override fun onDestroyView() {
